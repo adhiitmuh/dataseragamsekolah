@@ -1528,7 +1528,8 @@ body.dark .page-title { color: #E5E7EB; }
     </div>
 
     <div class="modal-footer">
-      <button class="btn btn-secondary" onclick="closeModal('modal-order')">Batal</button>
+      <span id="order-autosave-info" style="font-size:11px;color:#888;margin-right:auto;align-self:center;"></span>
+      <button class="btn btn-secondary" onclick="tutupFormOrder()">Batal</button>
       <button class="btn btn-primary" id="btn-order-simpan-edit" onclick="saveOrder()">💾 Simpan Order</button>
       <button class="btn btn-warning" id="btn-order-draft" onclick="saveOrder('draft')">📝 Simpan Draft</button>
       <button class="btn btn-primary" id="btn-order-keluar" onclick="saveOrder('keluar')">✅ Simpan & Keluarkan</button>
@@ -4366,6 +4367,8 @@ function openModalOrder(id) {
     db.penjahit.filter(p => p.status === 'aktif').map(p => `<option value="${p.id}">${p.nama}</option>`).join('');
 
   document.getElementById('order-draft-edit').value = '';
+  clearTimeout(_timerDraftOtomatis); _isianTerakhir = '';
+  const _ai = document.getElementById('order-autosave-info'); if (_ai) _ai.textContent = id ? '' : 'Isian otomatis tersimpan sebagai draft';
   document.getElementById('btn-order-simpan-edit').style.display = id ? '' : 'none';
   document.getElementById('btn-order-draft').style.display = id ? 'none' : '';
   document.getElementById('btn-order-keluar').style.display = id ? 'none' : '';
@@ -4482,6 +4485,7 @@ function updateOrderCalc() {
 }
 
 function saveOrder(mode) {
+  clearTimeout(_timerDraftOtomatis);
   const editId = document.getElementById('order-id-edit').value;
   const tanggal = document.getElementById('o-tanggal').value;
   const penjahitId = document.getElementById('o-penjahit').value;
@@ -4505,6 +4509,11 @@ function saveOrder(mode) {
 
   // BULK MODE
   if (!tanggal || !penjahitId) { alert('Pilih Tanggal dan Penjahit terlebih dahulu'); return; }
+  if (mode === 'draft') {
+    if (!simpanDraftOtomatis()) { alert('Tambahkan minimal satu produk'); return; }
+    showToast('📝 Draft tersimpan — belum keluar ke penjahit');
+    closeModal('modal-order'); renderOrderList(); return;
+  }
   const rows = document.querySelectorAll('#bulk-rows-container tr[id^="bulk-row-"]');
   if (!rows.length) { alert('Tambahkan minimal satu produk'); return; }
   const catatan = document.getElementById('o-catatan-bulk').value.trim();
@@ -4537,12 +4546,93 @@ function saveOrder(mode) {
 
 // ── DRAFT ORDER ──────────────────────────────────────────────
 // Order baru disimpan sebagai draft dulu; baru masuk hitungan setelah dikonfirmasi benar-benar keluar.
+// ── Simpan draft otomatis: isian form order tidak hilang kalau form tertutup/ketindis/halaman ditutup ──
+let _timerDraftOtomatis = null, _isianTerakhir = '';
+function formOrderBulkTerbuka() {
+  return document.getElementById('modal-order').classList.contains('show') && !document.getElementById('order-id-edit').value;
+}
+function ambilIsianOrder() {
+  const penjahitId = parseInt(document.getElementById('o-penjahit').value) || null;
+  const items = [];
+  document.querySelectorAll('#bulk-rows-container tr[id^="bulk-row-"]').forEach(row => {
+    const n = row.id.replace('bulk-row-', '');
+    const produk = document.getElementById(`bulk-produk-${n}`)?.value;
+    if (!produk) return;
+    items.push({ produk, ukuran: document.getElementById(`bulk-ukuran-${n}`)?.value || '',
+      qty: parseInt(document.getElementById(`bulk-qty-${n}`)?.value) || 0, harga: parseFloat(document.getElementById(`bulk-harga-${n}`)?.value) || 0 });
+  });
+  if (!penjahitId || !items.length) return null;
+  return { tanggal: document.getElementById('o-tanggal').value || today(), penjahitId, catatan: document.getElementById('o-catatan-bulk').value.trim(), items };
+}
+function simpanDraftOtomatis() {
+  clearTimeout(_timerDraftOtomatis);
+  if (!formOrderBulkTerbuka()) return false;
+  const isi = ambilIsianOrder();
+  if (!isi) return false;
+  const jejak = JSON.stringify(isi);
+  let id = document.getElementById('order-draft-edit').value;
+  if (jejak === _isianTerakhir && id) return true;
+  if (!id) { id = 'd' + Date.now(); document.getElementById('order-draft-edit').value = id; }
+  if (!db.orderDraft) db.orderDraft = [];
+  const lama = db.orderDraft.find(d => d.id === id);
+  db.orderDraft = db.orderDraft.filter(d => d.id !== id).concat([{ id, ...isi,
+    ...(lama ? { inputBy: lama.inputBy, inputByNama: lama.inputByNama, dibuatAt: lama.dibuatAt } : { ...inputByFields(), dibuatAt: new Date().toISOString() }),
+    diubahAt: new Date().toISOString(), diubahOleh: currentUserData?.nama || '', otomatis: true }]);
+  _isianTerakhir = jejak;
+  try { localStorage.setItem(kunciCadanganDraft(), JSON.stringify(db.orderDraft.find(d => d.id === id))) } catch (e) {}
+  saveDB();
+  const info = document.getElementById('order-autosave-info');
+  if (info) info.textContent = '💾 Draft tersimpan otomatis ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  return true;
+}
+// Cadangan di perangkat: kalau halaman ditutup sebelum tersimpan ke server, draft dipulihkan saat dibuka lagi
+function kunciCadanganDraft() { return 'seragam_draft_cadangan_' + currentToko + '_' + (currentUser?.uid || ''); }
+function hapusCadanganDraft(id) {
+  try { const c = JSON.parse(localStorage.getItem(kunciCadanganDraft()) || 'null'); if (c && (!id || c.id === id)) localStorage.removeItem(kunciCadanganDraft()) } catch (e) {}
+}
+function pulihkanCadanganDraft() {
+  let c = null; try { c = JSON.parse(localStorage.getItem(kunciCadanganDraft()) || 'null') } catch (e) {}
+  if (!c || !c.id || !Array.isArray(c.items)) return;
+  if (!db.orderDraft) db.orderDraft = [];
+  const ada = db.orderDraft.find(d => d.id === c.id);
+  const sudahKeluar = db.orders.some(o => o.dariDraft === c.id);
+  if (!sudahKeluar && (!ada || String(ada.diubahAt) < String(c.diubahAt))) {
+    db.orderDraft = db.orderDraft.filter(d => d.id !== c.id).concat([c]);
+    saveDB();
+    setTimeout(() => showToast('📝 Isian order yang belum tersimpan dipulihkan sebagai draft'), 500);
+  }
+  hapusCadanganDraft();
+}
+function jadwalDraftOtomatis() {
+  if (!formOrderBulkTerbuka()) return;
+  clearTimeout(_timerDraftOtomatis);
+  _timerDraftOtomatis = setTimeout(simpanDraftOtomatis, 1500);
+}
+function tutupFormOrder() {
+  if (formOrderBulkTerbuka() && ambilIsianOrder()) {
+    if (!confirm('Keluar dari form order?\n\nIsian Anda DISIMPAN SEBAGAI DRAFT dan bisa dilanjutkan nanti dari kotak "Draft Order".\nOrder BELUM keluar ke penjahit.\n\nOK = keluar • Batal = kembali ke form')) return;
+    simpanDraftOtomatis();
+    showToast('📝 Isian disimpan sebagai draft');
+  }
+  clearTimeout(_timerDraftOtomatis);
+  closeModal('modal-order');
+  if (typeof renderOrderList === 'function' && document.getElementById('page-order').classList.contains('active')) renderOrderList();
+  else aturPengingatOrder();
+}
+['input', 'change'].forEach(ev => document.getElementById('modal-order').addEventListener(ev, jadwalDraftOtomatis));
+document.getElementById('modal-order').addEventListener('click', e => { if (e.target.closest('button')) jadwalDraftOtomatis(); });
+window.addEventListener('beforeunload', e => {
+  if (formOrderBulkTerbuka() && ambilIsianOrder()) { simpanDraftOtomatis(); e.preventDefault(); e.returnValue = ''; }
+});
+
 function ringkasDraft(d) {
   const p = getPenjahit(d.penjahitId);
   const pcs = d.items.reduce((a, i) => a + i.qty, 0), total = d.items.reduce((a, i) => a + i.qty * i.harga, 0);
   return { nama: p ? p.nama : '?', pcs, total };
 }
 function keluarkanDraft(d) {
+  const kurang = d.items.filter(i => !i.ukuran || !i.qty || !i.harga);
+  if (kurang.length) { alert('Draft belum lengkap — ' + kurang.map(i => i.produk).join(', ') + ' belum ada ukuran/qty/harga. Buka ✏️ untuk melengkapi.'); return false; }
   const r = ringkasDraft(d);
   const daftar = d.items.map(i => `• ${i.produk} ${i.ukuran} × ${i.qty} @ ${rp(i.harga)}`).join('\n');
   const ok = confirm(`PASTIKAN ORDER INI BENAR-BENAR KELUAR KE PENJAHIT ${r.nama.toUpperCase()}\n\nTanggal: ${d.tanggal}\n${daftar}\n\nTotal ${r.pcs} pcs • ${rp(r.total)}\n\nSetelah dikeluarkan, order masuk ke laporan, sesi & pembayaran. Lanjutkan?`);
@@ -4555,6 +4645,7 @@ function keluarkanDraft(d) {
       dikeluarkanOleh: oleh, dikeluarkanAt: new Date().toISOString(), dariDraft: asal ? d.id : null });
   });
   db.orderDraft = (db.orderDraft || []).filter(x => x.id !== d.id);
+  hapusCadanganDraft(d.id);
   saveDB();
   showToast(`✅ ${d.items.length} order keluar ke ${r.nama}`);
   return true;
@@ -4567,6 +4658,7 @@ function hapusDraft(id) {
   const d = (db.orderDraft || []).find(x => x.id === id);
   if (!d || !confirm(`Hapus draft order ${ringkasDraft(d).nama} (${d.tanggal})?`)) return;
   db.orderDraft = db.orderDraft.filter(x => x.id !== id);
+  hapusCadanganDraft(id);
   saveDB(); renderOrderList();
 }
 function lanjutkanDraft(id) {
@@ -4625,6 +4717,7 @@ function tandaiOrderDilihat() {
   aturPengingatOrder();
 }
 function aturPengingatOrder() {
+  if (!formOrderBulkTerbuka()) pulihkanCadanganDraft();
   const isAdmin = currentUserData && currentUserData.role === 'admin';
   const nDraft = (db.orderDraft || []).length;
   const baru = isAdmin ? orderBaruStaff() : [];
@@ -4969,7 +5062,7 @@ function closeModal(id) {
 }
 
 document.querySelectorAll('.modal-overlay').forEach(m => {
-  m.addEventListener('click', e => { if (e.target === m) m.classList.remove('show'); });
+  m.addEventListener('click', e => { if (e.target !== m) return; if (m.id === 'modal-order') tutupFormOrder(); else m.classList.remove('show'); });
 });
 
 // =============================================
