@@ -2502,6 +2502,62 @@ let PRODUK_DATA = {
       {size:'No. 36', modal:68500, hargaJual:95000, kain:1.14, kenaikJual:10000},
     ]
   },
+  'Baju Pramuka Laricci Lengan Pendek': {
+    kategori: 'Baju Pramuka',
+    kainInfo: 'Kain Laricci Pramuka Atasan Rp 38.000/yard',
+    bahanPenjahit: 1000,
+    sizes: [
+      {size:'No. 3', modal:51000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 4', modal:52500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 5', modal:54000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 6', modal:55000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 7', modal:56500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 13', modal:58000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 14', modal:59500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 15', modal:61000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 16', modal:62500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 17', modal:64000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 18', modal:66000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 19', modal:69000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 20', modal:71000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 21', modal:73500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 22', modal:75500, hargaJual:0, kain:0, kenaikJual:5000},
+    ]
+  },
+  'Baju Pramuka Laricci Lengan Panjang': {
+    kategori: 'Baju Pramuka',
+    kainInfo: 'Kain Laricci Pramuka Atasan Rp 38.000/yard',
+    bahanPenjahit: 1000,
+    sizes: [
+      {size:'No. 3', modal:57500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 4', modal:59000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 5', modal:60500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 6', modal:62000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 7', modal:64000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 13', modal:65500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 14', modal:67000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 15', modal:68500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 16', modal:70000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 17', modal:71500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 18', modal:74000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 19', modal:76500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 20', modal:79000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 21', modal:81000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 22', modal:83000, hargaJual:0, kain:0, kenaikJual:5000},
+    ]
+  },
+  'Rok Pramuka Laricci': {
+    kategori: 'Rok',
+    kainInfo: 'Kain Laricci Pramuka Bawahan Rp 38.000/yard',
+    bahanPenjahit: 500,
+    sizes: [
+      {size:'S', modal:32000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'M', modal:32000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'L', modal:32000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'XL', modal:32000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'XXL', modal:32000, hargaJual:0, kain:0, kenaikJual:5000},
+    ]
+  },
   'Celana Panjang Pramuka Laricci SMP': {
     kategori: 'Celana',
     kainInfo: 'Kain Laricci Pramuka Bawahan Rp 38.000/yard',
@@ -2631,6 +2687,9 @@ const JENIS_KAIN_DEFAULT = [
 
 // Mapping produk → jenis kain (default, bisa diubah di Master DB)
 const PRODUK_KAIN_MAP_DEFAULT = {
+  'Baju Pramuka Laricci Lengan Pendek': 'Laricci Pramuka Atasan',
+  'Baju Pramuka Laricci Lengan Panjang': 'Laricci Pramuka Atasan',
+  'Rok Pramuka Laricci': 'Laricci Pramuka Bawahan',
   'Celana Panjang Pramuka Laricci SMP': 'Laricci Pramuka Bawahan',
   'Celana Panjang Pramuka Laricci SMA': 'Laricci Pramuka Bawahan',
   'Baju Putih Lengan Pendek SD':  'Kain Putih',
@@ -2862,6 +2921,9 @@ const KATEGORI_BAHAN = {
   'Rok Rempel Pramuka SMP': 'rok_rempel',
   'Rok Rempel Pramuka SMA': 'rok_rempel',
   'Celana Panjang Pramuka SMP': 'celana',
+  'Baju Pramuka Laricci Lengan Pendek': 'baju',
+  'Baju Pramuka Laricci Lengan Panjang': 'baju',
+  'Rok Pramuka Laricci': 'rok_span',
   'Celana Panjang Pramuka Laricci SMP': 'celana',
   'Celana Panjang Pramuka Laricci SMA': 'celana',
   'Celana Panjang Pramuka SMA': 'celana',
@@ -2904,6 +2966,7 @@ const PRODUK_ORDER_CANONICAL = [
   'Baju Putih Lengan Pendek SD','Baju Putih Lengan Pendek SMP','Baju Putih Lengan Pendek SMA',
   'Baju Putih Lengan Panjang SD','Baju Putih Lengan Panjang SMP','Baju Putih Lengan Panjang SMA',
   'Baju Pramuka Lengan Pendek','Baju Pramuka Lengan Panjang',
+  'Baju Pramuka Laricci Lengan Pendek','Baju Pramuka Laricci Lengan Panjang',
   'Celana Panjang Merah SD','Celana Pendek Merah SD',
   'Celana Panjang Pramuka SD','Celana Pendek Pramuka SD',
   'Celana Panjang SMP','Celana Panjang SMA',
@@ -2915,6 +2978,7 @@ const PRODUK_ORDER_CANONICAL = [
   'Rok Rempel SMP','Rok Rempel SMA',
   'Rok Span Pramuka SMP','Rok Span Pramuka SMA',
   'Rok Rempel Pramuka SMP','Rok Rempel Pramuka SMA',
+  'Rok Pramuka Laricci',
   'Rompi SD',
 ];
 PRODUK_NAMES = PRODUK_ORDER_CANONICAL.filter(n => PRODUK_DATA[n])
@@ -3224,7 +3288,7 @@ async function loadFromFirestore() {
         }
       });
       // Produk baru dari Owner: ditambahkan sekali ke data bersama (kalau nanti dihapus, tidak muncul lagi)
-      const SEED = { 'laricci-2026-11': ['Celana Panjang Pramuka Laricci SMP', 'Celana Panjang Pramuka Laricci SMA'] };
+      const SEED = { 'laricci-2026-11': ['Celana Panjang Pramuka Laricci SMP', 'Celana Panjang Pramuka Laricci SMA'], 'laricci-2026-12': ['Baju Pramuka Laricci Lengan Pendek', 'Baju Pramuka Laricci Lengan Panjang', 'Rok Pramuka Laricci'] };
       if (!Array.isArray(db.produkSeed)) db.produkSeed = [];
       Object.entries(SEED).forEach(([kunci, nama]) => {
         if (db.produkSeed.includes(kunci)) return;
@@ -7041,7 +7105,7 @@ function renderRiwayat() {
       'modal_standar':'<span class="badge badge-yellow">Modal Std</span>',
       'harga_jual':   '<span class="badge badge-yellow">Harga Jual</span>',
     })[r.tipe] || '<span class="badge badge-gray">Bahan</span>';
-    const tokoInfo = r.toko ? ` <span class="badge badge-gray" style="font-size:10px;">${tokoLabel(r.toko)}</span>` : '';
+    const tokoInfo = r.toko ? ` <span class="badge badge-gray" style="font-size:10px;">${r.toko === 'semua' ? 'Semua toko' : tokoLabel(r.toko)}</span>` : '';
     return `<tr>
       <td style="white-space:nowrap;">${r.tanggal}</td>
       <td>${tipeBadge}${tokoInfo}</td>
@@ -8074,6 +8138,19 @@ function addProdukSizeRow(s) {
   tbody.appendChild(tr);
 }
 
+let PRODUK_DATA_SEBELUM = null;
+function catatRiwayatMasterProduk(produk, lama, sizesBaru) {
+  if (!lama || !Array.isArray(lama.sizes)) return;
+  const ket = 'Edit Master Produk — berlaku Harmonis Sentral & Harmoni Indonesia';
+  const peta = {}; lama.sizes.forEach(s => { peta[s.size] = s; });
+  sizesBaru.forEach(s => {
+    const o = peta[s.size];
+    const mLama = o ? (o.modal || 0) : 0, jLama = o ? (o.hargaJual || 0) : 0, kLama = o ? (o.kain || 0) : 0;
+    if (s.modal !== mLama) logRiwayatHarga({ tipe: 'modal_standar', toko: 'semua', produk, ukuran: s.size, hargaLama: mLama, hargaBaru: s.modal, keterangan: o ? ket : ket + ' (ukuran baru)' });
+    if (s.hargaJual !== jLama) logRiwayatHarga({ tipe: 'harga_jual', toko: 'semua', produk, ukuran: s.size, hargaLama: jLama, hargaBaru: s.hargaJual, keterangan: o ? ket : ket + ' (ukuran baru)' });
+    if (o && s.kain !== kLama) logRiwayatHarga({ tipe: 'penggunaan_kain', toko: 'semua', produk, ukuran: s.size, hargaLama: kLama, hargaBaru: s.kain, keterangan: 'Edit pemakaian kain (yard) — Master Produk' });
+  });
+}
 function saveProdukModal() {
   const namaLama = document.getElementById('produk-edit-nama-lama').value;
   const namaBaru = document.getElementById('produk-nama').value.trim();
@@ -8095,6 +8172,7 @@ function saveProdukModal() {
   });
   if (!sizes.length) { alert('Minimal harus ada 1 ukuran!'); return; }
 
+  PRODUK_DATA_SEBELUM = namaLama && PRODUK_DATA[namaLama] ? JSON.parse(JSON.stringify(PRODUK_DATA[namaLama])) : null;
   // Jika nama berubah, hapus entry lama
   if (namaLama && namaLama !== namaBaru) {
     delete PRODUK_DATA[namaLama];
@@ -8104,6 +8182,10 @@ function saveProdukModal() {
   } else if (!namaLama) {
     PRODUK_NAMES.push(namaBaru);
   }
+
+  // Catat perubahan harga ke Riwayat Harga (Master Produk berlaku untuk kedua toko)
+  const lamaP = namaLama ? (PRODUK_DATA[namaLama] || PRODUK_DATA_SEBELUM) : null;
+  catatRiwayatMasterProduk(namaBaru, lamaP, sizes);
 
   PRODUK_DATA[namaBaru] = { kategori: kat, kainInfo, bahanPenjahit, sizes };
   if (kat) KATEGORI_BAHAN[namaBaru] = kat;

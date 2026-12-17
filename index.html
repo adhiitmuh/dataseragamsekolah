@@ -361,7 +361,7 @@ body.dark .page-title { color: #E5E7EB; }
     <span class="nav-icon">📊</span><span class="nav-text">Dashboard</span>
   </div>
   <div class="nav-item" onclick="showPage('order')" id="nav-order">
-    <span class="nav-icon">📦</span><span class="nav-text">Input & Kelola Order</span>
+    <span class="nav-icon">📦</span><span class="nav-text">Input & Kelola Order</span><span id="badge-order-draft" style="display:none;margin-left:auto;background:#F59E0B;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;"></span>
   </div>
   <div class="nav-item" onclick="showPage('pengambilan')" id="nav-pengambilan">
     <span class="nav-icon">📤</span><span class="nav-text">Pengambilan Bahan</span>
@@ -423,6 +423,7 @@ body.dark .page-title { color: #E5E7EB; }
       <h1 class="page-title">📊 Dashboard <span id="dashboard-toko-label" style="font-size:14px; font-weight:normal; color:#888;"></span></h1>
       <span id="tgl-hari" style="color:#666; font-size:13px;"></span>
     </div>
+    <div id="dashboard-pengingat-order"></div>
     <div class="stats-grid">
       <div class="stat-card">
         <div class="stat-num" id="stat-total-penjahit">—</div>
@@ -534,6 +535,15 @@ body.dark .page-title { color: #E5E7EB; }
         <option value="">— Semua Produk —</option>
       </select>
       <input type="text" id="filter-order-search" placeholder="Cari..." style="min-width:160px;" oninput="renderOrderList()">
+    </div>
+    <div id="order-pengingat-baru"></div>
+    <div class="card" id="card-order-draft" style="display:none; border-left:4px solid #F59E0B;">
+      <div class="card-title" style="border-bottom-color:#F59E0B;">📝 Draft Order — belum keluar ke penjahit</div>
+      <div style="font-size:12px;color:#666;margin-bottom:10px;">Draft <b>belum dihitung</b> di laporan, pembayaran & sesi. Tekan <b>✅ Keluarkan</b> hanya kalau barang/kain benar-benar sudah diserahkan ke penjahit.</div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Tanggal</th><th>Penjahit</th><th>Isi</th><th class="td-right">Total</th><th>Dibuat</th><th>Aksi</th></tr></thead>
+        <tbody id="tbody-order-draft"></tbody>
+      </table></div>
     </div>
     <div class="card">
       <div id="order-summary-bar" style="margin-bottom:12px;"></div>
@@ -1429,6 +1439,7 @@ body.dark .page-title { color: #E5E7EB; }
   <div class="modal-box" style="width:860px; max-height:90vh; overflow-y:auto;">
     <div class="modal-title">📦 <span id="modal-order-title">Input Order ke Penjahit</span></div>
     <input type="hidden" id="order-id-edit">
+    <input type="hidden" id="order-draft-edit">
     <div class="form-row">
       <div class="form-group">
         <label>Tanggal *</label>
@@ -1518,7 +1529,9 @@ body.dark .page-title { color: #E5E7EB; }
 
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeModal('modal-order')">Batal</button>
-      <button class="btn btn-primary" onclick="saveOrder()">💾 Simpan Order</button>
+      <button class="btn btn-primary" id="btn-order-simpan-edit" onclick="saveOrder()">💾 Simpan Order</button>
+      <button class="btn btn-warning" id="btn-order-draft" onclick="saveOrder('draft')">📝 Simpan Draft</button>
+      <button class="btn btn-primary" id="btn-order-keluar" onclick="saveOrder('keluar')">✅ Simpan & Keluarkan</button>
     </div>
   </div>
 </div>
@@ -2504,6 +2517,62 @@ let PRODUK_DATA = {
       {size:'No. 36', modal:68500, hargaJual:95000, kain:1.14, kenaikJual:10000},
     ]
   },
+  'Baju Pramuka Laricci Lengan Pendek': {
+    kategori: 'Baju Pramuka',
+    kainInfo: 'Kain Laricci Pramuka Atasan Rp 38.000/yard',
+    bahanPenjahit: 1000,
+    sizes: [
+      {size:'No. 3', modal:51000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 4', modal:52500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 5', modal:54000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 6', modal:55000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 7', modal:56500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 13', modal:58000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 14', modal:59500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 15', modal:61000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 16', modal:62500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 17', modal:64000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 18', modal:66000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 19', modal:69000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 20', modal:71000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 21', modal:73500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 22', modal:75500, hargaJual:0, kain:0, kenaikJual:5000},
+    ]
+  },
+  'Baju Pramuka Laricci Lengan Panjang': {
+    kategori: 'Baju Pramuka',
+    kainInfo: 'Kain Laricci Pramuka Atasan Rp 38.000/yard',
+    bahanPenjahit: 1000,
+    sizes: [
+      {size:'No. 3', modal:57500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 4', modal:59000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 5', modal:60500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 6', modal:62000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 7', modal:64000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 13', modal:65500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 14', modal:67000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 15', modal:68500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 16', modal:70000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 17', modal:71500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 18', modal:74000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 19', modal:76500, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 20', modal:79000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 21', modal:81000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'No. 22', modal:83000, hargaJual:0, kain:0, kenaikJual:5000},
+    ]
+  },
+  'Rok Pramuka Laricci': {
+    kategori: 'Rok',
+    kainInfo: 'Kain Laricci Pramuka Bawahan Rp 38.000/yard',
+    bahanPenjahit: 500,
+    sizes: [
+      {size:'S', modal:32000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'M', modal:32000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'L', modal:32000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'XL', modal:32000, hargaJual:0, kain:0, kenaikJual:5000},
+      {size:'XXL', modal:32000, hargaJual:0, kain:0, kenaikJual:5000},
+    ]
+  },
   'Celana Panjang Pramuka Laricci SMP': {
     kategori: 'Celana',
     kainInfo: 'Kain Laricci Pramuka Bawahan Rp 38.000/yard',
@@ -2633,6 +2702,9 @@ const JENIS_KAIN_DEFAULT = [
 
 // Mapping produk → jenis kain (default, bisa diubah di Master DB)
 const PRODUK_KAIN_MAP_DEFAULT = {
+  'Baju Pramuka Laricci Lengan Pendek': 'Laricci Pramuka Atasan',
+  'Baju Pramuka Laricci Lengan Panjang': 'Laricci Pramuka Atasan',
+  'Rok Pramuka Laricci': 'Laricci Pramuka Bawahan',
   'Celana Panjang Pramuka Laricci SMP': 'Laricci Pramuka Bawahan',
   'Celana Panjang Pramuka Laricci SMA': 'Laricci Pramuka Bawahan',
   'Baju Putih Lengan Pendek SD':  'Kain Putih',
@@ -2864,6 +2936,9 @@ const KATEGORI_BAHAN = {
   'Rok Rempel Pramuka SMP': 'rok_rempel',
   'Rok Rempel Pramuka SMA': 'rok_rempel',
   'Celana Panjang Pramuka SMP': 'celana',
+  'Baju Pramuka Laricci Lengan Pendek': 'baju',
+  'Baju Pramuka Laricci Lengan Panjang': 'baju',
+  'Rok Pramuka Laricci': 'rok_span',
   'Celana Panjang Pramuka Laricci SMP': 'celana',
   'Celana Panjang Pramuka Laricci SMA': 'celana',
   'Celana Panjang Pramuka SMA': 'celana',
@@ -2906,6 +2981,7 @@ const PRODUK_ORDER_CANONICAL = [
   'Baju Putih Lengan Pendek SD','Baju Putih Lengan Pendek SMP','Baju Putih Lengan Pendek SMA',
   'Baju Putih Lengan Panjang SD','Baju Putih Lengan Panjang SMP','Baju Putih Lengan Panjang SMA',
   'Baju Pramuka Lengan Pendek','Baju Pramuka Lengan Panjang',
+  'Baju Pramuka Laricci Lengan Pendek','Baju Pramuka Laricci Lengan Panjang',
   'Celana Panjang Merah SD','Celana Pendek Merah SD',
   'Celana Panjang Pramuka SD','Celana Pendek Pramuka SD',
   'Celana Panjang SMP','Celana Panjang SMA',
@@ -2917,6 +2993,7 @@ const PRODUK_ORDER_CANONICAL = [
   'Rok Rempel SMP','Rok Rempel SMA',
   'Rok Span Pramuka SMP','Rok Span Pramuka SMA',
   'Rok Rempel Pramuka SMP','Rok Rempel Pramuka SMA',
+  'Rok Pramuka Laricci',
   'Rompi SD',
 ];
 PRODUK_NAMES = PRODUK_ORDER_CANONICAL.filter(n => PRODUK_DATA[n])
@@ -3226,7 +3303,7 @@ async function loadFromFirestore() {
         }
       });
       // Produk baru dari Owner: ditambahkan sekali ke data bersama (kalau nanti dihapus, tidak muncul lagi)
-      const SEED = { 'laricci-2026-11': ['Celana Panjang Pramuka Laricci SMP', 'Celana Panjang Pramuka Laricci SMA'] };
+      const SEED = { 'laricci-2026-11': ['Celana Panjang Pramuka Laricci SMP', 'Celana Panjang Pramuka Laricci SMA'], 'laricci-2026-12': ['Baju Pramuka Laricci Lengan Pendek', 'Baju Pramuka Laricci Lengan Panjang', 'Rok Pramuka Laricci'] };
       if (!Array.isArray(db.produkSeed)) db.produkSeed = [];
       Object.entries(SEED).forEach(([kunci, nama]) => {
         if (db.produkSeed.includes(kunci)) return;
@@ -3257,6 +3334,7 @@ async function loadFromFirestore() {
       db.proposalHarga       = t.proposalHarga       || [];
       db.nextProposalId      = t.nextProposalId      || 1;
       db.riwayatHarga        = t.riwayatHarga        || [];
+      db.orderDraft          = t.orderDraft          || [];
       db.nextOrderId         = t.nextOrderId         || 1;
       db.nextPengambilanId   = t.nextPengambilanId   || 1;
       db.nextSesiId          = t.nextSesiId          || 1;
@@ -3266,6 +3344,7 @@ async function loadFromFirestore() {
       db.orders = []; db.pengambilans = []; db.sesi = []; db.setoran = []; db.pembayaran = [];
       db.proposalHarga = []; db.nextProposalId = 1;
       db.riwayatHarga = [];
+      db.orderDraft = [];
       db.nextOrderId = 1; db.nextPengambilanId = 1;
       db.nextSesiId = 1; db.nextSetoranId = 1; db.nextRiwayatId = 1;
     }
@@ -3430,6 +3509,7 @@ async function _saveDBAsync(section) {
         proposalHarga:     db.proposalHarga,
         nextProposalId:    db.nextProposalId,
         riwayatHarga:      db.riwayatHarga,
+        orderDraft:        db.orderDraft || [],
         nextOrderId:       db.nextOrderId,
         nextPengambilanId: db.nextPengambilanId,
         nextSesiId:        db.nextSesiId,
@@ -3812,6 +3892,7 @@ function renderDashboard() {
     now.toLocaleDateString('id-ID', {weekday:'long', year:'numeric', month:'long', day:'numeric'});
   const lbl = document.getElementById('dashboard-toko-label');
   if (lbl) lbl.textContent = '— ' + tokoLabel(currentToko);
+  aturPengingatOrder();
 
   const bulan = bulanStr(today());
   const aktif = db.penjahit.filter(p => p.status === 'aktif').length;
@@ -4113,6 +4194,7 @@ function populateOrderFilters() {
 
 function renderOrderList() {
   populateOrderFilters();
+  renderDraftOrder();
   const fP = document.getElementById('filter-order-penjahit').value;
   const fB = document.getElementById('filter-order-bulan').value;
   const fPr = document.getElementById('filter-order-produk').value;
@@ -4283,6 +4365,10 @@ function openModalOrder(id) {
   selPenjahit.innerHTML = '<option value="">— Pilih Penjahit —</option>' +
     db.penjahit.filter(p => p.status === 'aktif').map(p => `<option value="${p.id}">${p.nama}</option>`).join('');
 
+  document.getElementById('order-draft-edit').value = '';
+  document.getElementById('btn-order-simpan-edit').style.display = id ? '' : 'none';
+  document.getElementById('btn-order-draft').style.display = id ? 'none' : '';
+  document.getElementById('btn-order-keluar').style.display = id ? 'none' : '';
   if (id) {
     // EDIT MODE
     document.getElementById('bulk-order-section').style.display = 'none';
@@ -4395,7 +4481,7 @@ function updateOrderCalc() {
   }
 }
 
-function saveOrder() {
+function saveOrder(mode) {
   const editId = document.getElementById('order-id-edit').value;
   const tanggal = document.getElementById('o-tanggal').value;
   const penjahitId = document.getElementById('o-penjahit').value;
@@ -4422,7 +4508,7 @@ function saveOrder() {
   const rows = document.querySelectorAll('#bulk-rows-container tr[id^="bulk-row-"]');
   if (!rows.length) { alert('Tambahkan minimal satu produk'); return; }
   const catatan = document.getElementById('o-catatan-bulk').value.trim();
-  let saved = 0;
+  const items = [];
   rows.forEach(row => {
     const n = row.id.replace('bulk-row-', '');
     const produk = document.getElementById(`bulk-produk-${n}`).value;
@@ -4430,11 +4516,130 @@ function saveOrder() {
     const qty = parseInt(document.getElementById(`bulk-qty-${n}`).value);
     const harga = parseFloat(document.getElementById(`bulk-harga-${n}`).value);
     if (!produk || !ukuran || !qty || !harga) return;
-    db.orders.push({id: db.nextOrderId++, tanggal, penjahitId: parseInt(penjahitId), produk, ukuran, qty, harga, catatan, ...inputByFields()});
-    saved++;
+    items.push({ produk, ukuran, qty, harga });
   });
-  if (!saved) { alert('Mohon lengkapi minimal satu produk dengan semua field terisi'); return; }
-  saveDB(); closeModal('modal-order'); renderOrderList();
+  if (!items.length) { alert('Mohon lengkapi minimal satu produk dengan semua field terisi'); return; }
+  const draftId = document.getElementById('order-draft-edit').value;
+  const draft = { id: draftId || ('d' + Date.now()), tanggal, penjahitId: parseInt(penjahitId), catatan, items };
+  if (mode === 'keluar') {
+    if (!keluarkanDraft(draft)) return;
+  } else {
+    if (!db.orderDraft) db.orderDraft = [];
+    const lama = db.orderDraft.find(d => d.id === draft.id);
+    const isi = { ...draft, ...(lama ? { inputBy: lama.inputBy, inputByNama: lama.inputByNama, dibuatAt: lama.dibuatAt } : { ...inputByFields(), dibuatAt: new Date().toISOString() }),
+      diubahAt: new Date().toISOString(), diubahOleh: currentUserData?.nama || '' };
+    db.orderDraft = db.orderDraft.filter(d => d.id !== draft.id).concat([isi]);
+    saveDB();
+    showToast('📝 Draft tersimpan — belum keluar ke penjahit');
+  }
+  closeModal('modal-order'); renderOrderList();
+}
+
+// ── DRAFT ORDER ──────────────────────────────────────────────
+// Order baru disimpan sebagai draft dulu; baru masuk hitungan setelah dikonfirmasi benar-benar keluar.
+function ringkasDraft(d) {
+  const p = getPenjahit(d.penjahitId);
+  const pcs = d.items.reduce((a, i) => a + i.qty, 0), total = d.items.reduce((a, i) => a + i.qty * i.harga, 0);
+  return { nama: p ? p.nama : '?', pcs, total };
+}
+function keluarkanDraft(d) {
+  const r = ringkasDraft(d);
+  const daftar = d.items.map(i => `• ${i.produk} ${i.ukuran} × ${i.qty} @ ${rp(i.harga)}`).join('\n');
+  const ok = confirm(`PASTIKAN ORDER INI BENAR-BENAR KELUAR KE PENJAHIT ${r.nama.toUpperCase()}\n\nTanggal: ${d.tanggal}\n${daftar}\n\nTotal ${r.pcs} pcs • ${rp(r.total)}\n\nSetelah dikeluarkan, order masuk ke laporan, sesi & pembayaran. Lanjutkan?`);
+  if (!ok) return false;
+  const oleh = currentUserData?.nama || '';
+  const asal = (db.orderDraft || []).find(x => x.id === d.id);
+  d.items.forEach(i => {
+    db.orders.push({ id: db.nextOrderId++, tanggal: d.tanggal, penjahitId: d.penjahitId, produk: i.produk, ukuran: i.ukuran, qty: i.qty, harga: i.harga, catatan: d.catatan || '',
+      ...(asal ? { inputBy: asal.inputBy, inputByNama: asal.inputByNama } : inputByFields()),
+      dikeluarkanOleh: oleh, dikeluarkanAt: new Date().toISOString(), dariDraft: asal ? d.id : null });
+  });
+  db.orderDraft = (db.orderDraft || []).filter(x => x.id !== d.id);
+  saveDB();
+  showToast(`✅ ${d.items.length} order keluar ke ${r.nama}`);
+  return true;
+}
+function keluarkanDraftId(id) {
+  const d = (db.orderDraft || []).find(x => x.id === id);
+  if (d && keluarkanDraft(d)) renderOrderList();
+}
+function hapusDraft(id) {
+  const d = (db.orderDraft || []).find(x => x.id === id);
+  if (!d || !confirm(`Hapus draft order ${ringkasDraft(d).nama} (${d.tanggal})?`)) return;
+  db.orderDraft = db.orderDraft.filter(x => x.id !== id);
+  saveDB(); renderOrderList();
+}
+function lanjutkanDraft(id) {
+  const d = (db.orderDraft || []).find(x => x.id === id);
+  if (!d) return;
+  openModalOrder();
+  document.getElementById('modal-order-title').textContent = 'Lanjutkan Draft Order';
+  document.getElementById('order-draft-edit').value = d.id;
+  document.getElementById('o-tanggal').value = d.tanggal;
+  document.getElementById('o-penjahit').value = d.penjahitId;
+  document.getElementById('o-catatan-bulk').value = d.catatan || '';
+  bulkRowCounter = 0;
+  document.getElementById('bulk-rows-container').innerHTML = '';
+  d.items.forEach(i => {
+    addBulkRow(); const n = bulkRowCounter;
+    const sp = document.getElementById(`bulk-produk-${n}`);
+    if (![...sp.options].some(o => o.value === i.produk)) sp.insertAdjacentHTML('beforeend', `<option value="${i.produk}">${i.produk}</option>`);
+    sp.value = i.produk; onBulkProdukChange(n);
+    document.getElementById(`bulk-ukuran-${n}`).value = i.ukuran;
+    document.getElementById(`bulk-qty-${n}`).value = i.qty;
+    document.getElementById(`bulk-harga-${n}`).value = i.harga;
+    onBulkCalc(n);
+  });
+}
+function renderDraftOrder() {
+  const list = (db.orderDraft || []).slice().sort((a, b) => String(b.dibuatAt).localeCompare(String(a.dibuatAt)));
+  const card = document.getElementById('card-order-draft');
+  if (card) card.style.display = list.length ? '' : 'none';
+  const tb = document.getElementById('tbody-order-draft');
+  if (tb) tb.innerHTML = list.map(d => {
+    const r = ringkasDraft(d);
+    const lamaJam = d.dibuatAt ? (Date.now() - new Date(d.dibuatAt)) / 3600000 : 0;
+    return `<tr${lamaJam > 24 ? ' style="background:#FFF7ED;"' : ''}>
+      <td>${d.tanggal}</td><td>${r.nama}</td>
+      <td style="font-size:12px;">${d.items.map(i => `${i.produk} ${i.ukuran} ×${i.qty}`).join('<br>')}</td>
+      <td class="td-right num">${rp(r.total)}<br><span style="font-size:11px;color:#888;">${r.pcs} pcs</span></td>
+      <td style="font-size:12px;">${d.inputByNama || '—'}${lamaJam > 24 ? '<br><span style="color:#C2410C;font-weight:600;">⏰ > 1 hari</span>' : ''}</td>
+      <td style="white-space:nowrap;">
+        <button class="btn btn-primary btn-sm" onclick="lanjutkanDraft('${d.id}')">✏️</button>
+        <button class="btn btn-primary btn-sm" style="margin-left:4px;" onclick="keluarkanDraftId('${d.id}')">✅ Keluarkan</button>
+        <button class="btn btn-danger btn-sm" style="margin-left:4px;" onclick="hapusDraft('${d.id}')">🗑️</button>
+      </td></tr>`;
+  }).join('');
+  aturPengingatOrder();
+}
+// Pengingat untuk admin: draft yang menunggu + order baru dari staff sejak terakhir dilihat (per perangkat)
+function kunciLihatOrder() { return 'seragam_order_dilihat_' + currentToko + '_' + (currentUser?.uid || ''); }
+function orderBaruStaff() {
+  let terakhir = 0; try { terakhir = parseInt(localStorage.getItem(kunciLihatOrder())) || 0 } catch (e) {}
+  const saya = currentUser?.uid || '';
+  return db.orders.filter(o => o.id > terakhir && o.inputBy && o.inputBy !== saya);
+}
+function tandaiOrderDilihat() {
+  const maks = db.orders.reduce((m, o) => Math.max(m, o.id), 0);
+  try { localStorage.setItem(kunciLihatOrder(), String(maks)) } catch (e) {}
+  aturPengingatOrder();
+}
+function aturPengingatOrder() {
+  const isAdmin = currentUserData && currentUserData.role === 'admin';
+  const nDraft = (db.orderDraft || []).length;
+  const baru = isAdmin ? orderBaruStaff() : [];
+  const badge = document.getElementById('badge-order-draft');
+  if (badge) { const n = nDraft + baru.length; badge.style.display = n ? '' : 'none'; badge.textContent = n; badge.title = `${nDraft} draft • ${baru.length} order baru dari staff`; }
+  const teks = [];
+  if (nDraft) teks.push(`📝 <b>${nDraft} draft order</b> belum dikeluarkan ke penjahit`);
+  if (baru.length) {
+    const per = {}; baru.forEach(o => { const k = o.inputByNama || 'Staff'; per[k] = (per[k] || 0) + o.qty; });
+    teks.push(`🔔 <b>${baru.length} order baru</b> sudah keluar dari staff (${Object.entries(per).map(([n, q]) => `${n}: ${q} pcs`).join(', ')})`);
+  }
+  const html = teks.length ? `<div class="alert alert-warning" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><div style="flex:1;min-width:200px;">${teks.join('<br>')}</div>
+    <button class="btn btn-primary btn-sm" onclick="showPage('order')">Lihat</button>${baru.length ? '<button class="btn btn-secondary btn-sm" onclick="tandaiOrderDilihat()">✓ Sudah dilihat</button>' : ''}</div>` : '';
+  const a = document.getElementById('dashboard-pengingat-order'); if (a) a.innerHTML = html;
+  const b = document.getElementById('order-pengingat-baru'); if (b) b.innerHTML = baru.length ? html.replace(/<button class="btn btn-primary btn-sm" onclick="showPage\('order'\)">Lihat<\/button>/, '') : '';
 }
 
 function konfirmHapusOrder(id) {
@@ -7140,7 +7345,7 @@ function renderRiwayat() {
       'modal_standar':'<span class="badge badge-yellow">Modal Std</span>',
       'harga_jual':   '<span class="badge badge-yellow">Harga Jual</span>',
     })[r.tipe] || '<span class="badge badge-gray">Bahan</span>';
-    const tokoInfo = r.toko ? ` <span class="badge badge-gray" style="font-size:10px;">${tokoLabel(r.toko)}</span>` : '';
+    const tokoInfo = r.toko ? ` <span class="badge badge-gray" style="font-size:10px;">${r.toko === 'semua' ? 'Semua toko' : tokoLabel(r.toko)}</span>` : '';
     return `<tr>
       <td style="white-space:nowrap;">${r.tanggal}</td>
       <td>${tipeBadge}${tokoInfo}</td>
@@ -8243,6 +8448,19 @@ function addProdukSizeRow(s) {
   tbody.appendChild(tr);
 }
 
+let PRODUK_DATA_SEBELUM = null;
+function catatRiwayatMasterProduk(produk, lama, sizesBaru) {
+  if (!lama || !Array.isArray(lama.sizes)) return;
+  const ket = 'Edit Master Produk — berlaku Harmonis Sentral & Harmoni Indonesia';
+  const peta = {}; lama.sizes.forEach(s => { peta[s.size] = s; });
+  sizesBaru.forEach(s => {
+    const o = peta[s.size];
+    const mLama = o ? (o.modal || 0) : 0, jLama = o ? (o.hargaJual || 0) : 0, kLama = o ? (o.kain || 0) : 0;
+    if (s.modal !== mLama) logRiwayatHarga({ tipe: 'modal_standar', toko: 'semua', produk, ukuran: s.size, hargaLama: mLama, hargaBaru: s.modal, keterangan: o ? ket : ket + ' (ukuran baru)' });
+    if (s.hargaJual !== jLama) logRiwayatHarga({ tipe: 'harga_jual', toko: 'semua', produk, ukuran: s.size, hargaLama: jLama, hargaBaru: s.hargaJual, keterangan: o ? ket : ket + ' (ukuran baru)' });
+    if (o && s.kain !== kLama) logRiwayatHarga({ tipe: 'penggunaan_kain', toko: 'semua', produk, ukuran: s.size, hargaLama: kLama, hargaBaru: s.kain, keterangan: 'Edit pemakaian kain (yard) — Master Produk' });
+  });
+}
 function saveProdukModal() {
   const namaLama = document.getElementById('produk-edit-nama-lama').value;
   const namaBaru = document.getElementById('produk-nama').value.trim();
@@ -8264,6 +8482,7 @@ function saveProdukModal() {
   });
   if (!sizes.length) { alert('Minimal harus ada 1 ukuran!'); return; }
 
+  PRODUK_DATA_SEBELUM = namaLama && PRODUK_DATA[namaLama] ? JSON.parse(JSON.stringify(PRODUK_DATA[namaLama])) : null;
   // Jika nama berubah, hapus entry lama
   if (namaLama && namaLama !== namaBaru) {
     delete PRODUK_DATA[namaLama];
@@ -8273,6 +8492,10 @@ function saveProdukModal() {
   } else if (!namaLama) {
     PRODUK_NAMES.push(namaBaru);
   }
+
+  // Catat perubahan harga ke Riwayat Harga (Master Produk berlaku untuk kedua toko)
+  const lamaP = namaLama ? (PRODUK_DATA[namaLama] || PRODUK_DATA_SEBELUM) : null;
+  catatRiwayatMasterProduk(namaBaru, lamaP, sizes);
 
   PRODUK_DATA[namaBaru] = { kategori: kat, kainInfo, bahanPenjahit, sizes };
   if (kat) KATEGORI_BAHAN[namaBaru] = kat;
