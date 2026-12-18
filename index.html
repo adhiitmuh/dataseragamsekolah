@@ -3793,7 +3793,8 @@ function pct(n) {
 }
 
 function today() {
-  return new Date().toISOString().split('T')[0];
+  // Tanggal WITA (toko di Makassar) — toISOString() memakai UTC, jadi jam 00.00–08.00 tercatat tanggal kemarin
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().split('T')[0];
 }
 
 function bulanStr(tgl) {
@@ -7291,8 +7292,11 @@ function getHargaReferensi(produk, ukuran, penjahitId) {
 function logRiwayatHarga(entry) {
   if (!db.riwayatHarga) db.riwayatHarga = [];
   if (!db.nextRiwayatId) db.nextRiwayatId = 1;
-  db.riwayatHarga.unshift({ id: db.nextRiwayatId++, tanggal: today(), ...entry });
+  const jam = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Makassar' });
+  const baru = { id: db.nextRiwayatId++, tanggal: today(), jam, oleh: (currentUserData && (currentUserData.nama || currentUserData.username)) || '', ...entry };
+  db.riwayatHarga.unshift(baru);
   saveDB();
+  return baru;
 }
 
 function openModalHargaCustom(penjahitId) {
@@ -7425,6 +7429,7 @@ function renderRiwayat() {
     return true;
   });
 
+  data.sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')) || String(b.jam || '').localeCompare(String(a.jam || '')));
   const tbody = document.getElementById('tbody-riwayat');
   if (!data.length) {
     tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:32px; color:#999;">Belum ada riwayat perubahan harga.</td></tr>';
@@ -7440,7 +7445,7 @@ function renderRiwayat() {
     })[r.tipe] || '<span class="badge badge-gray">Bahan</span>';
     const tokoInfo = r.toko ? ` <span class="badge badge-gray" style="font-size:10px;">${r.toko === 'semua' ? 'Semua toko' : tokoLabel(r.toko)}</span>` : '';
     return `<tr>
-      <td style="white-space:nowrap;">${r.tanggal}</td>
+      <td style="white-space:nowrap;">${r.tanggal}${r.jam ? '<br><span style="font-size:11px;color:#999;">' + r.jam + '</span>' : ''}</td>
       <td>${tipeBadge}${tokoInfo}</td>
       <td>${r.penjahitNama || ('<em style="color:#999;">' + (r.kategori||'—') + '</em>')}</td>
       <td>${r.produk}</td>
@@ -7448,7 +7453,7 @@ function renderRiwayat() {
       <td class="td-right num">${r.hargaLama ? rp(r.hargaLama) : '<span style="color:#bbb">—</span>'}</td>
       <td class="td-right num">${r.hargaBaru ? rp(r.hargaBaru) : '<span style="color:#bbb">—</span>'}</td>
       <td class="td-right num"><span class="${selisih > 0 ? 'dev-danger' : selisih < 0 ? 'dev-ok' : ''}">${selisih > 0 ? '+' : ''}${rp(selisih)}</span></td>
-      <td style="font-size:12px; color:#666;">${r.keterangan || '—'}</td>
+      <td style="font-size:12px; color:#666;">${r.keterangan || '—'}${r.oleh ? '<br>👤 ' + r.oleh : ''}</td>
     </tr>`;
   }).join('');
 }
@@ -8545,14 +8550,24 @@ let PRODUK_DATA_SEBELUM = null;
 function catatRiwayatMasterProduk(produk, lama, sizesBaru) {
   if (!lama || !Array.isArray(lama.sizes)) return;
   const ket = 'Edit Master Produk — berlaku Harmonis Sentral & Harmoni Indonesia';
+  const tercatat = [];
+  const log = e => { const r = logRiwayatHarga(e); if (r) tercatat.push(r); };
   const peta = {}; lama.sizes.forEach(s => { peta[s.size] = s; });
   sizesBaru.forEach(s => {
     const o = peta[s.size];
     const mLama = o ? (o.modal || 0) : 0, jLama = o ? (o.hargaJual || 0) : 0, kLama = o ? (o.kain || 0) : 0;
-    if (s.modal !== mLama) logRiwayatHarga({ tipe: 'modal_standar', toko: 'semua', produk, ukuran: s.size, hargaLama: mLama, hargaBaru: s.modal, keterangan: o ? ket : ket + ' (ukuran baru)' });
-    if (s.hargaJual !== jLama) logRiwayatHarga({ tipe: 'harga_jual', toko: 'semua', produk, ukuran: s.size, hargaLama: jLama, hargaBaru: s.hargaJual, keterangan: o ? ket : ket + ' (ukuran baru)' });
-    if (o && s.kain !== kLama) logRiwayatHarga({ tipe: 'penggunaan_kain', toko: 'semua', produk, ukuran: s.size, hargaLama: kLama, hargaBaru: s.kain, keterangan: 'Edit pemakaian kain (yard) — Master Produk' });
+    if (s.modal !== mLama) log({ tipe: 'modal_standar', toko: 'semua', produk, ukuran: s.size, hargaLama: mLama, hargaBaru: s.modal, keterangan: o ? ket : ket + ' (ukuran baru)' });
+    if (s.hargaJual !== jLama) log({ tipe: 'harga_jual', toko: 'semua', produk, ukuran: s.size, hargaLama: jLama, hargaBaru: s.hargaJual, keterangan: o ? ket : ket + ' (ukuran baru)' });
+    if (o && s.kain !== kLama) log({ tipe: 'penggunaan_kain', toko: 'semua', produk, ukuran: s.size, hargaLama: kLama, hargaBaru: s.kain, keterangan: 'Edit pemakaian kain (yard) — Master Produk' });
   });
+  // Master Produk dipakai dua toko → riwayat juga dicatat di toko satunya
+  if (tercatat.length) {
+    const lain = currentToko === 'harmoni_indonesia' ? 'harmonis_sentral' : 'harmoni_indonesia';
+    const salin = tercatat.map((r, n) => ({ ...r, id: 'x' + Date.now() + '_' + n, dariToko: currentToko }));
+    firestore.collection('toko').doc(lain).collection('main').doc('data')
+      .set({ riwayatHarga: firebase.firestore.FieldValue.arrayUnion(...salin) }, { merge: true })
+      .catch(err => console.error('Riwayat toko lain gagal:', err));
+  }
 }
 function saveProdukModal() {
   const namaLama = document.getElementById('produk-edit-nama-lama').value;

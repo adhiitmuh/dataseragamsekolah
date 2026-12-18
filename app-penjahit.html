@@ -3774,7 +3774,8 @@ function pct(n) {
 }
 
 function today() {
-  return new Date().toISOString().split('T')[0];
+  // Tanggal WITA (toko di Makassar) — toISOString() memakai UTC, jadi jam 00.00–08.00 tercatat tanggal kemarin
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().split('T')[0];
 }
 
 function bulanStr(tgl) {
