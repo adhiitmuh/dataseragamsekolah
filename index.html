@@ -396,6 +396,9 @@ body.dark .page-title { color: #E5E7EB; }
   <div class="nav-item admin-only" onclick="showPage('export')" id="nav-export">
     <span class="nav-icon">📥</span><span class="nav-text">Export Data</span>
   </div>
+  <div class="nav-item owner-only" onclick="showPage('hmu')" id="nav-hmu" style="display:none">
+    <span class="nav-icon">👑</span><span class="nav-text">Harmonis Mandiri Utama</span>
+  </div>
 
   <div class="sidebar-footer">
     <div class="user-info">
@@ -1202,6 +1205,11 @@ body.dark .page-title { color: #E5E7EB; }
   </div>
 
   <!-- ===== EXPORT DATA ===== -->
+  <div id="page-hmu" class="page">
+    <div class="page-header"><div><h2 style="margin:0">👑 Harmonis Mandiri Utama</h2><div style="font-size:12px;color:#666">Khusus Owner · selisih harga jahit &amp; kain dari barang yang Bapak masukkan ke Harmoni Indonesia &amp; Harmonis Sentral</div></div></div>
+    <div id="hmu-isi"><div style="padding:20px;color:#666">Memuat…</div></div>
+  </div>
+
   <div id="page-export" class="page">
     <div class="page-header">
       <h1 class="page-title">📥 Export Data</h1>
@@ -3650,7 +3658,7 @@ async function loadUserData(uid) {
   const data = doc.data();
   if (!data.aktif) return null;
   if (data.role === 'owner') {
-    data.role = 'admin';
+    data.role = 'admin'; data._isOwner = true;
     data._rawToko = data.toko;
     data.toko = normalizeToko(data.toko);
     return data;
@@ -3671,6 +3679,7 @@ function applyRoleUI(userData) {
   document.querySelectorAll('.admin-only').forEach(el => {
     el.style.display = isAdmin ? '' : 'none';
   });
+  document.querySelectorAll('.owner-only').forEach(el => { el.style.display = userData._isOwner ? '' : 'none'; });
   // Toko switcher
   document.getElementById('toko-switcher').style.display = isAdmin ? '' : 'none';
   document.getElementById('toko-badge').style.display = isAdmin ? 'none' : '';
@@ -3860,7 +3869,138 @@ function statusBadge(dev) {
 // =============================================
 //  NAVIGATION
 // =============================================
+// ═══════════════════════════════════════════════════════════════════════════
+//  HARMONIS MANDIRI UTAMA (khusus Owner)
+//  Bapak memasok barang jadi ke Harmoni Indonesia & Harmonis Sentral lewat penjahit Bapak sendiri.
+//  Data dibaca dari kedua toko (hanya baca): setoran barang jadi & pengambilan kain oleh penjahit Bapak.
+//  Selisih jahit = qty disetor × (harga yang dibayar toko − harga penjahit Bapak)
+//  Selisih kain  = yard diambil × (harga jual kain ke penjahit Bapak − harga kain dari toko)
+//  Pengaturan disimpan di toko/harmonis_mandiri_utama/main/data (rules: hanya Owner).
+// ═══════════════════════════════════════════════════════════════════════════
+const HMU_ID = 'harmonis_mandiri_utama', HMU_TOKO = [['harmoni_indonesia', 'Harmoni Indonesia'], ['harmonis_sentral', 'Harmonis Sentral']]
+let _hmu = null, _hmuFilter = { bulan: '', toko: '' }, _hmuTab = 'ringkasan'
+const hmuEsc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const hmuKainDefault = jenis => /laricci/i.test(jenis) ? 41500 : /famatex/i.test(jenis) ? 41000 : null
+async function muatHMU() {
+  const [cfgSnap, ...tokoSnap] = await Promise.all([firestore.collection('toko').doc(HMU_ID).collection('main').doc('data').get(),
+    ...HMU_TOKO.map(([id]) => firestore.collection('toko').doc(id).collection('main').doc('data').get())])
+  const cfg = cfgSnap.exists ? cfgSnap.data() : {}
+  _hmu = { cfg: { penjahit: cfg.penjahit || {}, harga: cfg.harga || {}, kain: cfg.kain || {}, catatan: cfg.catatan || '' }, toko: {} }
+  HMU_TOKO.forEach(([id], i) => { const d = tokoSnap[i].exists ? tokoSnap[i].data() : {}; _hmu.toko[id] = { orders: d.orders || [], setoran: d.setoran || [], pengambilans: d.pengambilans || [] } })
+}
+async function simpanHMU() {
+  if (!currentUserData?._isOwner) return
+  await firestore.collection('toko').doc(HMU_ID).collection('main').doc('data').set({ ..._hmu.cfg, updatedAt: new Date().toISOString(), updatedBy: currentUserData?.nama || '' })
+}
+// Baris data dari toko untuk penjahit Bapak
+function hmuBaris() {
+  const jahit = [], kain = [], order = []
+  HMU_TOKO.forEach(([tid, tnama]) => { const T = _hmu.toko[tid], ids = new Set((_hmu.cfg.penjahit[tid] || []).map(Number))
+    if (!ids.size) return
+    T.setoran.filter(st => ids.has(+st.penjahitId)).forEach(st => [...(st.items || []), ...(st.extraItems || [])].forEach(it => { if (!(+it.qty > 0)) return
+      const hb = +(_hmu.cfg.harga[it.produk]?.[it.ukuran]) || 0
+      jahit.push({ toko: tid, tokoNama: tnama, tanggal: st.tanggal || '', bulan: String(st.tanggal || '').slice(0, 7), penjahitId: +st.penjahitId, produk: it.produk, ukuran: it.ukuran, qty: +it.qty, hargaToko: +it.harga || 0, hargaBapak: hb, selisih: hb ? (+it.qty) * ((+it.harga || 0) - hb) : 0 }) }))
+    T.pengambilans.filter(a => ids.has(+a.penjahitId)).forEach(a => (a.kainItems || []).forEach(k => { const y = +k.totalKain || 0; if (!(y > 0)) return
+      const jenis = k.jenisKain || a.jenisKain || '(tanpa jenis)', jual = _hmu.cfg.kain[jenis] != null ? +_hmu.cfg.kain[jenis] : hmuKainDefault(jenis)
+      kain.push({ toko: tid, tokoNama: tnama, tanggal: a.tanggal || '', bulan: String(a.tanggal || '').slice(0, 7), penjahitId: +a.penjahitId, produk: a.produk, jenis, yard: y, hargaToko: +k.hargaKain || 0, hargaJual: jual, selisih: jual != null ? y * (jual - (+k.hargaKain || 0)) : 0 }) }))
+    T.orders.filter(o => ids.has(+o.penjahitId)).forEach(o => order.push({ toko: tid, bulan: String(o.tanggal || '').slice(0, 7), qty: +o.qty || 0, produk: o.produk, ukuran: o.ukuran }))
+  })
+  return { jahit, kain, order }
+}
+const hmuNamaPenjahit = id => (db.penjahit.find(p => +p.id === +id) || {}).nama || ('Penjahit #' + id)
+const hmuBulanLabel = b => { if (!b) return '(tanpa tanggal)'; const [y, m] = b.split('-'); return ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][+m - 1] + ' ' + y }
+async function renderHMU() {
+  const el = document.getElementById('hmu-isi'); if (!el) return
+  if (!currentUserData?._isOwner) { el.innerHTML = '<div style="padding:20px">Halaman ini khusus Owner.</div>'; return }
+  if (!_hmu) { el.innerHTML = '<div style="padding:20px;color:#666">Memuat data Harmoni Indonesia &amp; Harmonis Sentral…</div>'
+    try { await muatHMU() } catch (e) { el.innerHTML = `<div style="padding:20px;color:#b91c1c">Gagal memuat: ${hmuEsc(e.message)}</div>`; return } }
+  const tab = (id, label) => `<button class="btn ${_hmuTab === id ? 'btn-primary' : 'btn-secondary'}" style="padding:6px 14px" onclick="_hmuTab='${id}';renderHMU()">${label}</button>`
+  el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${tab('ringkasan', '📊 Ringkasan selisih')}${tab('penjahit', '🪡 Penjahit Bapak')}${tab('harga', '💰 Harga penjahit Bapak')}${tab('kain', '🧵 Harga kain')}
+    <button class="btn btn-secondary" style="padding:6px 14px;margin-left:auto" onclick="_hmu=null;renderHMU()">🔄 Muat ulang data</button></div><div id="hmu-tab"></div>`
+  ;({ ringkasan: hmuRingkasan, penjahit: hmuPenjahit, harga: hmuHarga, kain: hmuKain })[_hmuTab]()
+}
+function hmuRingkasan() {
+  const box = document.getElementById('hmu-tab'), B = hmuBaris(), adaPenjahit = HMU_TOKO.some(([t]) => (_hmu.cfg.penjahit[t] || []).length)
+  if (!adaPenjahit) { box.innerHTML = `<div class="card" style="padding:18px">Belum ada penjahit Bapak yang dipilih. Buka tab <b>🪡 Penjahit Bapak</b> dan centang penjahit yang sebenarnya penjahit Bapak di Harmoni Indonesia / Harmonis Sentral.</div>`; return }
+  const bulanList = [...new Set([...B.jahit, ...B.kain].map(r => r.bulan))].sort().reverse()
+  const f = r => (!_hmuFilter.bulan || r.bulan === _hmuFilter.bulan) && (!_hmuFilter.toko || r.toko === _hmuFilter.toko)
+  const J = B.jahit.filter(f), K = B.kain.filter(f)
+  const sJ = J.reduce((t, r) => t + r.selisih, 0), sK = K.reduce((t, r) => t + r.selisih, 0)
+  const tanpaHarga = [...new Map(J.filter(r => !r.hargaBapak).map(r => [r.produk + '|' + r.ukuran, r])).values()], tanpaKain = [...new Set(K.filter(r => r.hargaJual == null).map(r => r.jenis))]
+  const pcs = J.reduce((t, r) => t + r.qty, 0), yard = K.reduce((t, r) => t + r.yard, 0), dibayar = J.reduce((t, r) => t + r.qty * r.hargaToko, 0)
+  const kartu = (judul, nilai, sub, warna) => `<div class="stat-card" style="border-top:3px solid ${warna}"><div class="stat-num" style="color:${warna};white-space:nowrap;font-size:clamp(17px,4.6vw,28px)">${nilai}</div><div class="stat-label">${judul}</div><div style="font-size:11px;color:#666;margin-top:4px">${sub}</div></div>`
+  // per bulan
+  const perBulan = {}; [...J.map(r => ({ ...r, jenisSel: 'j' })), ...K.map(r => ({ ...r, jenisSel: 'k' }))].forEach(r => { const x = perBulan[r.bulan] = perBulan[r.bulan] || { j: 0, k: 0, pcs: 0, yard: 0 }; if (r.jenisSel === 'j') { x.j += r.selisih; x.pcs += r.qty } else { x.k += r.selisih; x.yard += r.yard } })
+  // per produk/ukuran
+  const perP = {}; J.forEach(r => { const k = r.toko + '|' + r.produk + '|' + r.ukuran, x = perP[k] = perP[k] || { toko: r.tokoNama, produk: r.produk, ukuran: r.ukuran, qty: 0, nilaiToko: 0, hargaBapak: r.hargaBapak, selisih: 0 }; x.qty += r.qty; x.nilaiToko += r.qty * r.hargaToko; x.selisih += r.selisih })
+  const perK = {}; K.forEach(r => { const k = r.toko + '|' + r.jenis, x = perK[k] = perK[k] || { toko: r.tokoNama, jenis: r.jenis, yard: 0, nilaiToko: 0, hargaJual: r.hargaJual, selisih: 0 }; x.yard += r.yard; x.nilaiToko += r.yard * r.hargaToko; x.selisih += r.selisih })
+  const th = 'style="text-align:right"'
+  box.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      <select onchange="_hmuFilter.bulan=this.value;hmuRingkasan()" style="padding:7px 10px"><option value="">Semua bulan</option>${bulanList.map(b => `<option value="${b}"${b === _hmuFilter.bulan ? ' selected' : ''}>${hmuBulanLabel(b)}</option>`).join('')}</select>
+      <select onchange="_hmuFilter.toko=this.value;hmuRingkasan()" style="padding:7px 10px"><option value="">Gabungan HI + HS</option>${HMU_TOKO.map(([id, n]) => `<option value="${id}"${id === _hmuFilter.toko ? ' selected' : ''}>${n}</option>`).join('')}</select>
+      <button class="btn btn-secondary" style="padding:6px 14px" onclick="hmuExcel()">⬇ Excel</button></div>
+    <div class="stats-grid" style="margin-bottom:14px">${kartu('Total selisih Bapak', rp(sJ + sK), 'jahit + kain', '#166534')}${kartu('Selisih jahit', rp(sJ), `${pcs.toLocaleString('id-ID')} pcs disetor · dibayar toko ${rp(dibayar)}`, '#034543')}${kartu('Selisih kain', rp(sK), `${yard.toLocaleString('id-ID', { maximumFractionDigits: 2 })} yard diambil`, '#92400e')}</div>
+    ${tanpaHarga.length || tanpaKain.length ? `<div class="card" style="padding:10px 14px;background:#fffbeb;border:1px solid #fcd34d;margin-bottom:12px;font-size:13px">⚠️ Belum dihitung karena harganya belum diisi:
+      ${tanpaHarga.length ? `<div>• ${tanpaHarga.length} produk/ukuran tanpa <b>harga penjahit Bapak</b>: ${tanpaHarga.slice(0, 8).map(r => hmuEsc(r.produk + ' ' + r.ukuran)).join(', ')}${tanpaHarga.length > 8 ? ', …' : ''} — isi di tab 💰</div>` : ''}
+      ${tanpaKain.length ? `<div>• Jenis kain tanpa harga jual: ${tanpaKain.map(hmuEsc).join(', ')} — isi di tab 🧵</div>` : ''}</div>` : ''}
+    <div class="card" style="padding:12px;margin-bottom:12px"><div style="font-weight:700;margin-bottom:8px">Per bulan</div><div class="table-wrap"><table><thead><tr><th>Bulan</th><th ${th}>Pcs disetor</th><th ${th}>Selisih jahit</th><th ${th}>Yard kain</th><th ${th}>Selisih kain</th><th ${th}>Total</th></tr></thead><tbody>
+      ${Object.entries(perBulan).sort((a, b) => b[0].localeCompare(a[0])).map(([b, x]) => `<tr><td>${hmuBulanLabel(b)}</td><td ${th}>${x.pcs.toLocaleString('id-ID')}</td><td ${th}>${rp(x.j)}</td><td ${th}>${x.yard.toLocaleString('id-ID', { maximumFractionDigits: 2 })}</td><td ${th}>${rp(x.k)}</td><td ${th}><b>${rp(x.j + x.k)}</b></td></tr>`).join('') || '<tr><td colspan="6" style="color:#888">Belum ada setoran / pengambilan kain dari penjahit Bapak.</td></tr>'}</tbody></table></div></div>
+    <div class="card" style="padding:12px;margin-bottom:12px"><div style="font-weight:700;margin-bottom:8px">Selisih jahit per produk</div><div class="table-wrap"><table><thead><tr><th>Toko</th><th>Produk</th><th>Ukuran</th><th ${th}>Qty</th><th ${th}>Harga toko</th><th ${th}>Harga penjahit Bapak</th><th ${th}>Selisih/pcs</th><th ${th}>Total selisih</th></tr></thead><tbody>
+      ${Object.values(perP).sort((a, b) => b.selisih - a.selisih).map(x => { const ht = x.qty ? x.nilaiToko / x.qty : 0; return `<tr><td>${hmuEsc(x.toko)}</td><td>${hmuEsc(x.produk)}</td><td>${hmuEsc(x.ukuran)}</td><td ${th}>${x.qty.toLocaleString('id-ID')}</td><td ${th}>${rp(ht)}</td><td ${th}>${x.hargaBapak ? rp(x.hargaBapak) : '<span style="color:#b91c1c">belum diisi</span>'}</td><td ${th}>${x.hargaBapak ? rp(ht - x.hargaBapak) : '—'}</td><td ${th}><b style="color:${x.selisih >= 0 ? '#166534' : '#b91c1c'}">${x.hargaBapak ? rp(x.selisih) : '—'}</b></td></tr>` }).join('') || '<tr><td colspan="8" style="color:#888">—</td></tr>'}</tbody></table></div></div>
+    <div class="card" style="padding:12px"><div style="font-weight:700;margin-bottom:8px">Selisih kain per jenis</div><div class="table-wrap"><table><thead><tr><th>Toko</th><th>Jenis kain</th><th ${th}>Yard</th><th ${th}>Harga dari toko</th><th ${th}>Harga jual ke penjahit</th><th ${th}>Selisih/yard</th><th ${th}>Total selisih</th></tr></thead><tbody>
+      ${Object.values(perK).sort((a, b) => b.selisih - a.selisih).map(x => { const ht = x.yard ? x.nilaiToko / x.yard : 0; return `<tr><td>${hmuEsc(x.toko)}</td><td>${hmuEsc(x.jenis)}</td><td ${th}>${x.yard.toLocaleString('id-ID', { maximumFractionDigits: 2 })}</td><td ${th}>${rp(ht)}</td><td ${th}>${x.hargaJual != null ? rp(x.hargaJual) : '<span style="color:#b91c1c">belum diisi</span>'}</td><td ${th}>${x.hargaJual != null ? rp(x.hargaJual - ht) : '—'}</td><td ${th}><b>${x.hargaJual != null ? rp(x.selisih) : '—'}</b></td></tr>` }).join('') || '<tr><td colspan="7" style="color:#888">—</td></tr>'}</tbody></table></div></div>`
+}
+function hmuPenjahit() {
+  const box = document.getElementById('hmu-tab')
+  box.innerHTML = `<div class="card" style="padding:14px"><div style="font-size:13px;color:#555;margin-bottom:10px">Centang penjahit yang sebenarnya <b>penjahit Bapak</b> di masing-masing toko. Hanya setoran barang jadi &amp; pengambilan kain penjahit yang dicentang yang dihitung selisihnya.</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">${HMU_TOKO.map(([tid, tnama]) => { const T = _hmu.toko[tid], dipilih = new Set((_hmu.cfg.penjahit[tid] || []).map(Number))
+      const dipakai = {}; T.orders.forEach(o => { dipakai[+o.penjahitId] = (dipakai[+o.penjahitId] || 0) + (+o.qty || 0) })
+      const daftar = [...new Set([...db.penjahit.map(p => +p.id), ...Object.keys(dipakai).map(Number)])].sort((a, b) => (dipakai[b] || 0) - (dipakai[a] || 0))
+      return `<div><div style="font-weight:700;margin-bottom:6px">🏪 ${tnama}</div>${daftar.map(id => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #eee;cursor:pointer"><input type="checkbox" ${dipilih.has(id) ? 'checked' : ''} onchange="hmuPilihPenjahit('${tid}',${id},this.checked)" style="width:18px;height:18px">
+        <span style="flex:1">${hmuEsc(hmuNamaPenjahit(id))}</span><span style="font-size:11px;color:#888">${(dipakai[id] || 0).toLocaleString('id-ID')} pcs order</span></label>`).join('') || '<div style="color:#888">Belum ada penjahit</div>'}</div>` }).join('')}</div></div>`
+}
+window.hmuPilihPenjahit = async (tid, id, on) => { const L = new Set((_hmu.cfg.penjahit[tid] || []).map(Number)); on ? L.add(id) : L.delete(id); _hmu.cfg.penjahit[tid] = [...L]
+  try { await simpanHMU(); (typeof toast === 'function' && toast(on ? '✓ Ditandai penjahit Bapak' : 'Dihapus dari penjahit Bapak')) } catch (e) { alert('Gagal menyimpan: ' + e.message) } }
+function hmuHarga() {
+  const box = document.getElementById('hmu-tab'), B = hmuBaris()
+  // Produk yang pernah dikerjakan penjahit Bapak + semua ukurannya di Master Produk
+  const produk = [...new Set([...B.jahit.map(r => r.produk), ...B.order.map(r => r.produk), ...Object.keys(_hmu.cfg.harga)])].filter(Boolean).sort()
+  const ukuranDari = n => { const d = PRODUK_DATA[n]; const u = d && d.sizes ? d.sizes.map(s => s.size) : []; const lain = [...new Set([...B.jahit, ...B.order].filter(r => r.produk === n).map(r => r.ukuran))].filter(x => !u.includes(x)); return [...u, ...lain] }
+  const hargaToko = (n, u) => { const r = B.jahit.filter(x => x.produk === n && x.ukuran === u); return r.length ? r[r.length - 1].hargaToko : 0 }
+  box.innerHTML = `<div class="card" style="padding:14px"><div style="font-size:13px;color:#555;margin-bottom:10px">Isi harga yang Bapak bayar ke penjahit Bapak per pcs. Kolom "harga toko" = harga yang dibayar Harmoni Indonesia / Harmonis Sentral terakhir. Tersimpan otomatis.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><select id="hmu-tambah-produk" style="padding:7px 10px;max-width:100%"><option value="">+ Tambah produk lain…</option>${PRODUK_NAMES.filter(n => !produk.includes(n)).map(n => `<option>${hmuEsc(n)}</option>`).join('')}</select>
+      <button class="btn btn-secondary" style="padding:6px 14px" onclick="const v=document.getElementById('hmu-tambah-produk').value;if(v){_hmu.cfg.harga[v]=_hmu.cfg.harga[v]||{};hmuHarga()}">Tambah</button></div>
+    ${produk.map(n => `<details style="border:1px solid #e5e7eb;border-radius:10px;margin-bottom:8px;padding:8px 12px"${B.jahit.some(r => r.produk === n && !r.hargaBapak) ? ' open' : ''}><summary style="cursor:pointer;font-weight:700">${hmuEsc(n)} <span style="font-weight:400;font-size:12px;color:#666">· ${Object.keys(_hmu.cfg.harga[n] || {}).length}/${ukuranDari(n).length} ukuran terisi</span></summary>
+      <div class="table-wrap"><table style="margin-top:6px"><thead><tr><th>Ukuran</th><th style="text-align:right">Harga toko</th><th style="text-align:right">Harga penjahit Bapak</th><th style="text-align:right">Selisih/pcs</th></tr></thead><tbody>
+      ${ukuranDari(n).map(u => { const ht = hargaToko(n, u), hb = +(_hmu.cfg.harga[n]?.[u]) || ''; return `<tr><td>${hmuEsc(u)}</td><td style="text-align:right">${ht ? rp(ht) : '—'}</td>
+        <td style="text-align:right"><input type="number" min="0" step="500" inputmode="numeric" value="${hb}" data-p="${hmuEsc(n)}" data-u="${hmuEsc(u)}" onchange="hmuSetHarga(this)" style="width:110px;text-align:right;padding:5px 8px"></td>
+        <td style="text-align:right">${ht && hb ? `<b style="color:${ht - hb >= 0 ? '#166534' : '#b91c1c'}">${rp(ht - hb)}</b>` : '—'}</td></tr>` }).join('')}</tbody></table></div></details>`).join('') || '<div style="color:#888">Belum ada produk. Pilih penjahit Bapak dulu, atau tambah produk.</div>'}</div>`
+}
+window.hmuSetHarga = async inp => { const n = inp.dataset.p, u = inp.dataset.u, v = Math.round(+inp.value || 0); _hmu.cfg.harga[n] = _hmu.cfg.harga[n] || {}
+  if (v > 0) _hmu.cfg.harga[n][u] = v; else delete _hmu.cfg.harga[n][u]
+  try { await simpanHMU(); hmuHarga() } catch (e) { alert('Gagal menyimpan: ' + e.message) } }
+function hmuKain() {
+  const box = document.getElementById('hmu-tab'), B = hmuBaris()
+  const jenis = [...new Set([...B.kain.map(r => r.jenis), ...Object.keys(_hmu.cfg.kain), ...Object.keys(db.hargaKain || {})])].filter(Boolean).sort()
+  const dariToko = j => { const r = B.kain.filter(x => x.jenis === j); return r.length ? r[r.length - 1].hargaToko : (+(db.hargaKain || {})[j] || 0) }
+  box.innerHTML = `<div class="card" style="padding:14px"><div style="font-size:13px;color:#555;margin-bottom:10px">Harga kain per yard yang Bapak jual ke penjahit Bapak. Harga dari toko diambil dari catatan pengambilan kain. Kosong = pakai bawaan (Famatex Rp 41.000, Laricci Rp 41.500).</div>
+    <div class="table-wrap"><table><thead><tr><th>Jenis kain</th><th style="text-align:right">Yard diambil penjahit Bapak</th><th style="text-align:right">Harga dari toko</th><th style="text-align:right">Harga jual ke penjahit</th><th style="text-align:right">Selisih/yard</th></tr></thead><tbody>
+    ${jenis.map(j => { const ht = dariToko(j), y = B.kain.filter(x => x.jenis === j).reduce((t, r) => t + r.yard, 0), set = _hmu.cfg.kain[j], jual = set != null ? +set : hmuKainDefault(j)
+      return `<tr><td>${hmuEsc(j)}</td><td style="text-align:right">${y.toLocaleString('id-ID', { maximumFractionDigits: 2 })}</td><td style="text-align:right">${ht ? rp(ht) : '—'}</td>
+      <td style="text-align:right"><input type="number" min="0" step="500" inputmode="numeric" value="${set != null ? set : ''}" placeholder="${hmuKainDefault(j) || ''}" data-j="${hmuEsc(j)}" onchange="hmuSetKain(this)" style="width:110px;text-align:right;padding:5px 8px"></td>
+      <td style="text-align:right">${jual != null && ht ? `<b>${rp(jual - ht)}</b>` : '—'}</td></tr>` }).join('')}</tbody></table></div></div>`
+}
+window.hmuSetKain = async inp => { const j = inp.dataset.j, v = inp.value === '' ? null : Math.round(+inp.value || 0)
+  if (v == null) delete _hmu.cfg.kain[j]; else _hmu.cfg.kain[j] = v
+  try { await simpanHMU(); hmuKain() } catch (e) { alert('Gagal menyimpan: ' + e.message) } }
+window.hmuExcel = () => { if (typeof XLSX === 'undefined') return alert('Excel belum termuat, coba lagi sebentar.')
+  const B = hmuBaris(), f = r => (!_hmuFilter.bulan || r.bulan === _hmuFilter.bulan) && (!_hmuFilter.toko || r.toko === _hmuFilter.toko), wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(B.jahit.filter(f).map(r => ({ Toko: r.tokoNama, Tanggal: r.tanggal, Penjahit: hmuNamaPenjahit(r.penjahitId), Produk: r.produk, Ukuran: r.ukuran, Qty: r.qty, 'Harga toko': r.hargaToko, 'Harga penjahit Bapak': r.hargaBapak || '', Selisih: r.hargaBapak ? r.selisih : '' }))), 'Selisih jahit')
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(B.kain.filter(f).map(r => ({ Toko: r.tokoNama, Tanggal: r.tanggal, Penjahit: hmuNamaPenjahit(r.penjahitId), Produk: r.produk, 'Jenis kain': r.jenis, Yard: r.yard, 'Harga dari toko': r.hargaToko, 'Harga jual ke penjahit': r.hargaJual ?? '', Selisih: r.hargaJual != null ? r.selisih : '' }))), 'Selisih kain')
+  XLSX.writeFile(wb, 'Harmonis_Mandiri_Utama_' + (_hmuFilter.bulan || 'semua') + '.xlsx') }
+
 function showPage(name) {
+  if (name === 'hmu' && !currentUserData?._isOwner) name = 'dashboard';
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('page-' + name).classList.add('active');
@@ -3883,6 +4023,7 @@ function refreshPage(name) {
   if (name === 'users') renderUsers();
   if (name === 'export') initExportPage();
   if (name === 'produk') renderMasterProduk();
+  if (name === 'hmu') renderHMU();
 }
 
 // =============================================
