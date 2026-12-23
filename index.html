@@ -3541,6 +3541,22 @@ async function _saveDBAsync(section) {
 // Synchronous wrapper — fire and forget
 function saveDB(section) {
   _saveDBAsync(section).catch(err => console.error('saveDB error:', err));
+  if (!section || section === 'shared' || section === 'config' || section === 'all') jadwalTerbitHarga();
+}
+// ── Harga penjahit per toko → harga_penjahit/{toko} {h:{produk:{ukuran:modal}}} — dibaca Stok Manager (HI) & Analitik (outlet HS)
+//    = modal standar Master Produk, ditimpa override modal toko (hargaModalOverride). Diterbitkan otomatis oleh Admin/Owner.
+let _terbitHargaT = null
+function jadwalTerbitHarga() { if (currentUserData?.role !== 'admin') return; clearTimeout(_terbitHargaT); _terbitHargaT = setTimeout(() => terbitkanHargaPenjahit().catch(e => console.warn('harga_penjahit', e)), 3000) }
+const _jsonUrut = v => v && typeof v === 'object' && !Array.isArray(v) ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + _jsonUrut(v[k])).join(',') + '}' : JSON.stringify(v)
+async function terbitkanHargaPenjahit() {
+  for (const tid of ['harmoni_indonesia', 'harmonis_sentral']) {
+    const ovr = tid === currentToko ? (db.hargaModalOverride || {}) : (((await firestore.collection('toko').doc(tid).collection('main').doc('config').get()).data() || {}).hargaModalOverride || {})
+    const h = {}
+    Object.entries(PRODUK_DATA || {}).forEach(([n, p]) => (p.sizes || []).forEach(s => { const m = +(ovr[n]?.[s.size]) || +s.modal || 0; if (m > 0) (h[n] = h[n] || {})[s.size] = m }))
+    const ref = firestore.collection('harga_penjahit').doc(tid), lama = (await ref.get()).data()
+    if (lama && _jsonUrut(lama.h) === _jsonUrut(h)) continue
+    await ref.set({ h, toko: tid, updatedAt: new Date().toISOString(), updatedBy: currentUserData?.nama || '' })
+  }
 }
 
 // =============================================
@@ -3759,9 +3775,9 @@ auth.onAuthStateChanged(async (user) => {
       await migrateTokoPath(userData._rawToko, currentToko);
     }
     await loadFromFirestore();
-    applyRoleUI(userData);
+    applyRoleUI(userData); jadwalTerbitHarga();
     initDropdowns();
-    const _validPages = ['dashboard','order','pengambilan','sesi','laporan','analisis','harga','produk','bahan','penjahit','riwayat','users','export'];
+    const _validPages = ['dashboard','order','pengambilan','sesi','laporan','analisis','harga','produk','bahan','penjahit','riwayat','users','export','hmu'];
     const _savedPage = window.location.hash.replace('#', '');
     showPage((_savedPage && _validPages.includes(_savedPage)) ? _savedPage : 'dashboard');
     hideLoading();
