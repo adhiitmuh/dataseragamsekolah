@@ -4,7 +4,7 @@ Satu file `index.html` (+ `app-penjahit.html`), Firebase compat, data di project
 
 ## Toko
 - `harmoni_indonesia`, `harmonis_sentral` — data operasional (orders, pengambilans kain, sesi, setoran, pembayaran). Penjahit & master produk di `shared/config`.
-- Owner masuk sebagai role 'admin' + `currentUserData._isOwner`.
+- Owner masuk sebagai role 'admin' + `currentUserData._isOwner`. Pilihan "👑 Harmonis Mandiri Utama" (value `hmu`) di Toko Aktif hanya ditambahkan untuk Owner dan membuka halaman HMU tanpa mengganti `currentToko`.
 
 ## 👑 Harmonis Mandiri Utama (khusus Owner) — menu `#nav-hmu`, halaman `page-hmu`
 - Bapak memasok barang jadi ke HI & HS lewat penjahit Bapak. Data dibaca (hanya baca) dari kedua toko: setoran (items + extraItems) & pengambilans (kainItems) milik penjahit yang dicentang per toko.

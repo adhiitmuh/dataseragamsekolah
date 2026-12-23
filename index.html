@@ -3680,6 +3680,9 @@ function applyRoleUI(userData) {
     el.style.display = isAdmin ? '' : 'none';
   });
   document.querySelectorAll('.owner-only').forEach(el => { el.style.display = userData._isOwner ? '' : 'none'; });
+  { const sel = document.getElementById('toko-select'), ada = sel.querySelector('option[value="hmu"]')
+    if (userData._isOwner && !ada) sel.insertAdjacentHTML('beforeend', '<option value="hmu">👑 Harmonis Mandiri Utama</option>')
+    if (!userData._isOwner && ada) ada.remove() }
   // Toko switcher
   document.getElementById('toko-switcher').style.display = isAdmin ? '' : 'none';
   document.getElementById('toko-badge').style.display = isAdmin ? 'none' : '';
@@ -3720,6 +3723,8 @@ function terapkanBrandToko(toko) {
 try { terapkanBrandToko(localStorage.getItem('sp_toko') || ''); } catch { terapkanBrandToko(''); }
 
 async function switchToko(newToko) {
+  // Pilihan HMU di daftar toko = buka halaman HMU (khusus Owner); toko aktif tidak berubah
+  if (newToko === 'hmu') { document.getElementById('toko-select').value = currentToko; if (currentUserData?._isOwner) showPage('hmu'); return }
   if (newToko === currentToko) return;
   currentToko = newToko;
   terapkanBrandToko(newToko);
