@@ -4139,7 +4139,7 @@ function renderPenjahit() {
     }, 0);
     const ambs = db.pengambilans.filter(a => a.penjahitId == p.id);
     const totalAmb = ambs.reduce((s,a) => s + a.grandTotal, 0);
-    const produkBadges = (p.produkList||[]).filter(n => PRODUK_DATA[n]).map(n =>
+    const produkBadges = (p.produkList && p.produkList.length ? produkPenjahit(p) : []).filter(n => PRODUK_DATA[n]).map(n =>
       `<span class="badge badge-gray" style="margin:2px;font-size:10px;">${n}</span>`).join('');
     return `<tr data-sort-id="${p.id}">
       <td style="width:28px;"><span class="drag-handle" title="Seret untuk urutkan">⠿</span></td>
@@ -4170,19 +4170,32 @@ function renderPenjahit() {
   }
 }
 
-function buildProdukCheckboxes(selectedList) {
-  const box = document.getElementById('p-produk-list');
-  box.innerHTML = PRODUK_NAMES.map(n => {
-    const checked = selectedList && selectedList.includes(n) ? 'checked' : '';
-    return `<label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:normal;cursor:pointer;">
-      <input type="checkbox" value="${n}" ${checked} style="width:auto;"> ${n}
-    </label>`;
-  }).join('');
+// Produk khusus Owner per penjahit (p.produkKhusus): produk yang dikerjakan penjahit tapi DISEMBUNYIKAN dari staf/admin
+// (tidak bisa dipilih di order/pengambilan, tidak tampil di daftar) sampai Owner membukanya.
+const isOwnerSP = () => !!currentUserData?._isOwner
+function produkPenjahit(p) {
+  const asli = p && p.produkList && p.produkList.length ? p.produkList : null
+  if (!asli) return PRODUK_NAMES
+  return isOwnerSP() ? asli : asli.filter(n => !(p.produkKhusus || []).includes(n))
 }
-
+function buildProdukCheckboxes(selectedList, khusus) {
+  const box = document.getElementById('p-produk-list'), owner = isOwnerSP()
+  _produkKhususTersembunyi = owner ? [] : (khusus || []).filter(n => (selectedList || []).includes(n))   // dipertahankan saat staf menyimpan
+  box.innerHTML = PRODUK_NAMES.filter(n => owner || !_produkKhususTersembunyi.includes(n)).map(n => {
+    const checked = selectedList && selectedList.includes(n) ? 'checked' : '';
+    const kunci = owner ? `<label title="Khusus Owner: disembunyikan dari staf" style="margin-left:auto;display:flex;align-items:center;gap:3px;font-size:11px;color:#92400e;cursor:pointer"><input type="checkbox" class="p-khusus" value="${n}" ${(khusus || []).includes(n) ? 'checked' : ''} style="width:auto"> 🔒</label>` : '';
+    return `<div style="display:flex;align-items:center;gap:6px"><label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:normal;cursor:pointer;">
+      <input type="checkbox" class="p-produk" value="${n}" ${checked} style="width:auto;"> ${n}
+    </label>${kunci}</div>`;
+  }).join('') + (owner ? '<div style="grid-column:1/-1;font-size:11px;color:#92400e;margin-top:4px">🔒 = produk khusus Owner: dikerjakan penjahit ini tapi disembunyikan dari staf & admin (tidak bisa dipilih di order).</div>' : '');
+}
+let _produkKhususTersembunyi = []
 function getCheckedProdukList() {
-  return [...document.querySelectorAll('#p-produk-list input[type=checkbox]:checked')]
-    .map(cb => cb.value);
+  return [...new Set([...document.querySelectorAll('#p-produk-list input.p-produk:checked')].map(cb => cb.value).concat(_produkKhususTersembunyi))];
+}
+function getCheckedProdukKhusus(produkList) {
+  if (!isOwnerSP()) return null
+  return [...document.querySelectorAll('#p-produk-list input.p-khusus:checked')].map(cb => cb.value).filter(n => produkList.includes(n));
 }
 
 function openModalPenjahit(id) {
@@ -4196,7 +4209,7 @@ function openModalPenjahit(id) {
     document.getElementById('p-alamat').value = p.alamat || '';
     document.getElementById('p-spesialis').value = p.spesialis || '';
     document.getElementById('p-status').value = p.status;
-    buildProdukCheckboxes(p.produkList || []);
+    buildProdukCheckboxes(p.produkList || [], p.produkKhusus || []);
   } else {
     document.getElementById('modal-penjahit-title').textContent = 'Tambah Penjahit';
     document.getElementById('penjahit-id-edit').value = '';
@@ -4215,6 +4228,7 @@ function savePenjahit() {
   if (!nama) { alert('Nama penjahit wajib diisi!'); return; }
   const id = document.getElementById('penjahit-id-edit').value;
   const produkList = getCheckedProdukList();
+  const khusus = getCheckedProdukKhusus(produkList);
   const data = {
     nama,
     hp: document.getElementById('p-hp').value.trim(),
@@ -4222,6 +4236,7 @@ function savePenjahit() {
     spesialis: document.getElementById('p-spesialis').value.trim(),
     status: document.getElementById('p-status').value,
     produkList,
+    ...(khusus ? { produkKhusus: khusus } : {}),
   };
   if (id) {
     const idx = db.penjahit.findIndex(p => p.id == id);
@@ -4444,7 +4459,7 @@ function addBulkRow() {
   const n = bulkRowCounter;
   const penjahitId = parseInt(document.getElementById('o-penjahit').value) || null;
   const p = penjahitId ? getPenjahit(penjahitId) : null;
-  const produkList = ((p && p.produkList && p.produkList.length) ? p.produkList : PRODUK_NAMES)
+  const produkList = produkPenjahit(p)
     .filter(nm => PRODUK_DATA[nm]); // hanya produk yang masih ada di master (buang nama lama)
   const produkOptions = '<option value="">— Pilih Produk —</option>' +
     produkList.map(nm => `<option value="${nm}">${nm}</option>`).join('');
@@ -4571,7 +4586,7 @@ function updateOrderProdukByPenjahit() {
   const pId = parseInt(document.getElementById('o-penjahit').value);
   const selProduk = document.getElementById('o-produk');
   const p = pId ? getPenjahit(pId) : null;
-  const list = ((p && p.produkList && p.produkList.length) ? p.produkList : PRODUK_NAMES)
+  const list = produkPenjahit(p)
     .filter(n => PRODUK_DATA[n]); // hanya produk yang masih ada di master (buang nama lama)
   selProduk.innerHTML = '<option value="">— Pilih Produk —</option>' +
     list.map(n => `<option value="${n}">${n}</option>`).join('');
@@ -5749,7 +5764,7 @@ function updateAmbProdukOptions() {
     return;
   }
   const p = getPenjahit(parseInt(pId));
-  const list = ((p && p.produkList && p.produkList.length) ? p.produkList : PRODUK_NAMES)
+  const list = produkPenjahit(p)
     .filter(n => PRODUK_DATA[n]); // hanya produk yang masih ada di master (buang nama lama)
   sel.innerHTML = '<option value="">— Pilih Produk —</option>' +
     list.map(n=>`<option value="${n}">${n}</option>`).join('');
@@ -7466,9 +7481,13 @@ function openModalHargaCustom(penjahitId) {
   if (!p) return;
   document.getElementById('harga-custom-penjahit-id').value = penjahitId;
   document.getElementById('modal-harga-custom-nama').textContent = p.nama;
+  // Salin harga dari penjahit lain (toko aktif) — isian terisi, disimpan setelah Bapak menekan Simpan
+  { let bar = document.getElementById('hc-salin-bar'); if (!bar) { bar = document.createElement('div'); bar.id = 'hc-salin-bar'; bar.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;padding:8px 10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;font-size:13px'; document.getElementById('harga-custom-table-container').before(bar) }
+    bar.innerHTML = `📋 Samakan dengan harga penjahit: <select id="hc-salin-dari" style="padding:5px 8px">${db.penjahit.filter(x => x.id !== p.id).map(x => `<option value="${x.id}">${x.nama}</option>`).join('')}</select>
+      <button type="button" class="btn btn-secondary" style="padding:5px 12px" onclick="salinHargaCustom()">Salin</button><span style="font-size:11px;color:#555">mengisi kolom di bawah (produk yang sama), lalu tekan Simpan</span>` }
 
   const container = document.getElementById('harga-custom-table-container');
-  const produkList = p.produkList && p.produkList.length ? p.produkList : PRODUK_NAMES;
+  const produkList = produkPenjahit(p);
 
   container.innerHTML = produkList.map(produk => {
     const sizes = PRODUK_DATA[produk] ? PRODUK_DATA[produk].sizes : [];
@@ -7503,13 +7522,25 @@ function openModalHargaCustom(penjahitId) {
   document.getElementById('modal-harga-custom').classList.add('show');
 }
 
+function salinHargaCustom() {
+  const p = getPenjahit(parseInt(document.getElementById('harga-custom-penjahit-id').value)), src = getPenjahit(parseInt(document.getElementById('hc-salin-dari').value))
+  if (!p || !src) return
+  let n = 0, kosong = 0
+  produkPenjahit(p).forEach(produk => (PRODUK_DATA[produk]?.sizes || []).forEach(s => {
+    const el = document.getElementById(`hc-${produk.replace(/[^a-zA-Z0-9]/g,'-')}-${s.size.replace(/[^a-zA-Z0-9]/g,'-')}`); if (!el) return
+    const v = src.hargaCustom?.[produk]?.[s.size]
+    if (v) { el.value = v; n++ } else { el.value = ''; kosong++ }   // kosong = harga standar (sama dengan penjahit sumber yang juga standar)
+  }))
+  alert(`Disalin dari ${src.nama}: ${n} harga khusus${kosong ? `, ${kosong} ukuran memakai harga standar (sama seperti ${src.nama})` : ''}.\nPeriksa lalu tekan Simpan.`)
+}
+
 function saveHargaCustom() {
   const penjahitId = parseInt(document.getElementById('harga-custom-penjahit-id').value);
   const p = getPenjahit(penjahitId);
   if (!p) return;
 
   if (!p.hargaCustom) p.hargaCustom = {};
-  const produkList = p.produkList && p.produkList.length ? p.produkList : PRODUK_NAMES;
+  const produkList = produkPenjahit(p);
 
   produkList.forEach(produk => {
     const sizes = PRODUK_DATA[produk] ? PRODUK_DATA[produk].sizes : [];
@@ -8245,7 +8276,7 @@ function buildSheetPenjahit() {
   db.penjahit.forEach(p => rows.push([
     p.id, p.nama, p.hp || '', p.alamat || '',
     p.spesialis || '', p.status || 'aktif',
-    (p.produkList || []).join(', ')
+    (p.produkList && p.produkList.length ? produkPenjahit(p) : []).join(', ')
   ]));
   return XLSX.utils.aoa_to_sheet(rows);
 }

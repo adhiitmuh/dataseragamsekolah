@@ -11,6 +11,10 @@ Satu file `index.html` (+ `app-penjahit.html`), Firebase compat, data di project
 - Selisih jahit = qty disetor × (harga toko − harga penjahit Bapak[produk][ukuran]); selisih kain = yard × (harga jual kain ke penjahit − hargaKain di catatan toko). Bawaan harga jual: Famatex 41.000, Laricci 41.500 (Laricci = tanpa selisih karena toko juga 41.500).
 - Pengaturan di `toko/harmonis_mandiri_utama/main/data` {penjahit:{tokoId:[id]}, harga:{produk:{ukuran:harga}}, kain:{jenis:harga}} — rules: hanya Owner (`bolehToko` di firestore.rules repo harmoni-indonesia).
 
+## Produk khusus Owner per penjahit
+- `penjahit.produkKhusus` (subset `produkList`, di `shared/config`): dikerjakan penjahit tapi disembunyikan dari staf/admin. Semua daftar produk penjahit lewat `produkPenjahit(p)` (Owner = semua, selain Owner = tanpa produk khusus). Form penjahit: kotak 🔒 per produk hanya untuk Owner; saat staf menyimpan, produk khusus dipertahankan (`_produkKhususTersembunyi`).
+- Harga custom penjahit: tombol "📋 Samakan dengan harga penjahit" (`salinHargaCustom`) mengisi isian dari `hargaCustom` penjahit lain di toko aktif (kosong = standar); tersimpan setelah Simpan.
+
 ## Harga penjahit per toko → harga_penjahit/{toko}
 - `terbitkanHargaPenjahit()` (Admin/Owner, 3 dtk setelah login & setiap saveDB shared/config): {h:{produk:{ukuran:modal}}} = modal Master Produk ditimpa `hargaModalOverride` toko. Hanya ditulis bila berubah. Dibaca Stok Manager (HI) & Analitik outlet mandiri (HS).
 
