@@ -3314,6 +3314,8 @@ async function loadFromFirestore() {
       // Produk baru dari Owner: ditambahkan sekali ke data bersama (kalau nanti dihapus, tidak muncul lagi)
       const SEED = { 'laricci-2026-11': ['Celana Panjang Pramuka Laricci SMP', 'Celana Panjang Pramuka Laricci SMA'], 'laricci-2026-12': ['Baju Pramuka Laricci Lengan Pendek', 'Baju Pramuka Laricci Lengan Panjang', 'Rok Pramuka Laricci'] };
       if (!Array.isArray(db.produkSeed)) db.produkSeed = [];
+      // Laricci sempat hilang dari Master Produk bersama → ditambahkan ulang sekali (hanya yang belum ada), oleh Admin/Owner
+      if (currentUserData?.role === 'admin') SEED['laricci-2026-12-ulang'] = ['Celana Panjang Pramuka Laricci SMP', 'Celana Panjang Pramuka Laricci SMA', 'Baju Pramuka Laricci Lengan Pendek', 'Baju Pramuka Laricci Lengan Panjang', 'Rok Pramuka Laricci']
       Object.entries(SEED).forEach(([kunci, nama]) => {
         if (db.produkSeed.includes(kunci)) return;
         nama.forEach(n => { if (!db.produkData[n] && PRODUK_DATA_DEFAULT[n]) db.produkData[n] = JSON.parse(JSON.stringify(PRODUK_DATA_DEFAULT[n])) });
@@ -3802,6 +3804,7 @@ auth.onAuthStateChanged(async (user) => {
     initDropdowns();
     const _validPages = ['dashboard','order','pengambilan','sesi','laporan','analisis','harga','produk','bahan','penjahit','riwayat','users','export','hmu'];
     const _savedPage = window.location.hash.replace('#', '');
+    if (hmuBacaDraftUrl()) showPage('hmu'); else
     showPage((_savedPage && _validPages.includes(_savedPage)) ? _savedPage : 'dashboard');
     hideLoading();
   } else {
@@ -3925,6 +3928,14 @@ const HMU_ID = 'harmonis_mandiri_utama', HMU_TOKO = [['harmoni_indonesia', 'Harm
 const HMU_TUKANG_BAWAAN = [{ id: 1, nama: 'Asrul' }, { id: 2, nama: 'Roni' }]
 const HMU_BAGI_BAWAAN = { harmonis_sentral: { mitra: 'Bahri', persen: 50 } }
 let _hmu = null, _hmuFilter = { bulan: '' }, _hmuTab = 'ringkasan', _hmuForm = { produk: '', tukang: '', tujuan: 'harmonis_sentral' }
+let _hmuDraft = null   // { setor:[{penjahit,tanggal,produk,tujuan,items:{no:qty},catatan}], kain:[{penjahit,tanggal,jenis,yard,asal,catatan}] } dari tautan ?hmu=
+function hmuBacaDraftUrl() {
+  try { const u = new URL(location.href), v = u.searchParams.get('hmu'); if (!v || !currentUserData?._isOwner) return false
+    const d = JSON.parse(decodeURIComponent(escape(atob(v.replace(/-/g, '+').replace(/_/g, '/'))))); _hmuDraft = { setor: Array.isArray(d.setor) ? d.setor : [], kain: Array.isArray(d.kain) ? d.kain : [] }
+    u.searchParams.delete('hmu'); history.replaceState(null, '', u.pathname + u.search + '#hmu'); _hmuTab = _hmuDraft.setor.length ? 'setor' : 'kain'; return true } catch (e) { console.warn('draft HMU', e); return false }
+}
+const hmuDraftBanner = (jenis, fn) => { const L = _hmuDraft?.[jenis] || []; if (!L.length) return ''
+  return `<div class="card" style="padding:10px 14px;background:#eff6ff;border:1px solid #93c5fd;margin-bottom:12px;font-size:13px">📝 <b>Isian siap dari Claude</b> — ${L.length} ${jenis === 'setor' ? 'setoran' : 'catatan kain'} menunggu. Form di bawah sudah terisi, <b>periksa lalu tekan Simpan</b>.${jenis === 'setor' && L.some(d => { const n = PRODUK_NAMES.find(x => x.toLowerCase() === String(d.produk || '').toLowerCase()); return n && hmuUkuran(n).some(u => !hmuUpah(n, u)) }) ? `<div style="margin-top:6px;color:#92400e">⚠️ Upah produk ini belum diisi. <button class="btn btn-primary" style="padding:3px 10px" onclick="hmuPresetAsrul()">📝 Isi upah dari catatan Asrul</button></div>` : ''} <button class="btn btn-secondary" style="padding:3px 10px;margin-left:6px" onclick="_hmuDraft.${jenis}.shift();_hmuForm._draft=null;${fn}()">Lewati yang ini</button></div>` }
 const hmuEsc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const hmuYd = v => (+v || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })
 const hmuPcs = v => (+v || 0).toLocaleString('id-ID')
@@ -4023,23 +4034,29 @@ window.hmuSetBagi = async inp => { const tid = inp.dataset.t, cur = hmuBagiToko(
 function hmuSetor() {
   const box = document.getElementById('hmu-tab'), f = _hmuForm, T = _hmu.cfg.tukang
   if (!T.length) { box.innerHTML = '<div class="card" style="padding:18px">Belum ada penjahit HMU — tambah di tab 🪡 Penjahit.</div>'; return }
+  const dr = _hmuDraft?.setor?.[0]; let drWarn = ''
+  if (dr && f._draft !== dr) { f._draft = dr; const t = T.find(x => x.nama.toLowerCase() === String(dr.penjahit || '').toLowerCase()); if (t) f.tukang = t.id
+    f.tanggal = dr.tanggal || f.tanggal; if (dr.tujuan !== undefined) f.tujuan = dr.tujuan
+    f.produk = PRODUK_NAMES.includes(dr.produk) ? dr.produk : (PRODUK_NAMES.find(n => n.toLowerCase() === String(dr.produk || '').toLowerCase()) || '') }
+  if (dr && !f.produk) drWarn = `<div style="color:#b91c1c;font-size:12px;margin-top:4px">Produk "${hmuEsc(dr.produk)}" tidak ditemukan di Master Produk — pilih produknya manual.</div>`
   if (!f.tukang || !hmuTukang(f.tukang)) f.tukang = T[0].id
   const uk = f.produk ? hmuUkuran(f.produk) : [], th = 'style="text-align:right"'
   const L = _hmu.cfg.setor.filter(s => hmuBulanOk(s.tanggal)).sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)) || b.id - a.id)
-  box.innerHTML = `<div class="card" style="padding:14px;margin-bottom:12px"><div style="font-weight:700;margin-bottom:8px">+ Catat setoran (barang jadi dari penjahit HMU)</div>
+  box.innerHTML = hmuDraftBanner('setor', 'hmuSetor') + drWarn + `<div class="card" style="padding:14px;margin-bottom:12px"><div style="font-weight:700;margin-bottom:8px">+ Catat setoran (barang jadi dari penjahit HMU)</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-bottom:10px">
       <label style="font-size:12px">Penjahit<select id="hmu-f-tukang" style="width:100%;padding:7px" onchange="_hmuForm.tukang=+this.value">${T.map(t => `<option value="${t.id}"${+t.id === +f.tukang ? ' selected' : ''}>${hmuEsc(t.nama)}</option>`).join('')}</select></label>
       <label style="font-size:12px">Tanggal<input id="hmu-f-tgl" type="date" value="${f.tanggal || today()}" onchange="_hmuForm.tanggal=this.value" style="width:100%;padding:6px"></label>
       <label style="font-size:12px">Produk<select id="hmu-f-produk" style="width:100%;padding:7px" onchange="_hmuForm.produk=this.value;hmuSetor()"><option value="">— pilih produk —</option>${PRODUK_NAMES.map(n => `<option${n === f.produk ? ' selected' : ''}>${hmuEsc(n)}</option>`).join('')}</select></label>
       <label style="font-size:12px">Masuk ke toko<select id="hmu-f-tujuan" style="width:100%;padding:7px" onchange="_hmuForm.tujuan=this.value;hmuHitungForm()">${HMU_TOKO.map(([id, n]) => `<option value="${id}"${id === f.tujuan ? ' selected' : ''}>${n}</option>`).join('')}<option value=""${!f.tujuan ? ' selected' : ''}>Belum ditentukan</option></select></label></div>
     ${f.produk ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px">${uk.map(u => `<label style="font-size:12px;text-align:center;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:5px">${hmuEsc(u)}<input class="hmu-f-qty" data-u="${hmuEsc(u)}" type="number" min="0" inputmode="numeric" oninput="hmuHitungForm()" style="width:100%;text-align:center;padding:5px;margin-top:3px;font-size:15px"><div style="font-size:10px;color:${hmuUpah(f.produk, u) ? '#666' : '#b91c1c'}">${hmuUpah(f.produk, u) ? 'upah ' + rp(hmuUpah(f.produk, u)) : 'upah ?'}</div>${f.tujuan ? `<div style="font-size:10px;color:#034543">toko ${rp(hmuHargaToko(f.tujuan, f.produk, u).harga)}</div>` : ''}</label>`).join('')}</div>
-      <input id="hmu-f-cat" placeholder="Catatan (opsional, mis. warna merah / coklat)" style="width:100%;padding:7px;margin-top:8px">
+      <input id="hmu-f-cat" placeholder="Catatan (opsional, mis. warna merah / coklat)" value="${hmuEsc(f._draft?.catatan || '')}" style="width:100%;padding:7px;margin-top:8px">
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><button class="btn btn-primary" onclick="hmuSimpanSetor()">💾 Simpan setoran</button><span id="hmu-f-total" style="font-size:13px;color:#444"></span></div>` : '<div style="font-size:13px;color:#666">Pilih produk untuk mengisi jumlah per ukuran.</div>'}</div>
     ${hmuFilterBar('hmuSetor')}<div class="card" style="padding:12px"><div style="font-weight:700;margin-bottom:8px">Riwayat setoran penjahit HMU</div><div class="table-wrap"><table style="font-size:13px"><thead><tr><th>Tanggal</th><th>Penjahit</th><th>Produk</th><th>Toko</th><th ${th}>Pcs</th><th ${th}>Upah</th><th ${th}>Nilai harga toko</th><th></th></tr></thead><tbody>
     ${L.map(s => { const q = Object.values(s.items || {}).reduce((a, v) => a + (+v || 0), 0), up = Object.entries(s.items || {}).reduce((a, [u, v]) => a + (+v || 0) * hmuUpah(s.produk, u), 0), nt = s.tujuan ? Object.entries(s.items || {}).reduce((a, [u, v]) => a + (+v || 0) * hmuHargaToko(s.tujuan, s.produk, u).harga, 0) : 0, src = s.tujuan ? [...new Set(Object.keys(s.items || {}).map(u => hmuHargaToko(s.tujuan, s.produk, u).sumber))].join(', ') : '', kurang = Object.keys(s.items || {}).some(u => +s.items[u] > 0 && !hmuUpah(s.produk, u))
       return `<tr style="${s.batal ? 'opacity:.45;text-decoration:line-through' : ''}"><td>${hmuEsc(s.tanggal)}</td><td>${hmuEsc(hmuNamaTukang(s.tukangId))}</td><td>${hmuEsc(s.produk)}${s.catatan ? `<div style="font-size:11px;color:#888">${hmuEsc(s.catatan)}</div>` : ''}<details style="font-size:11px;color:#555"><summary style="cursor:pointer">per ukuran</summary>${Object.entries(s.items || {}).filter(([, v]) => +v > 0).map(([u, v]) => `${hmuEsc(u)}: ${v}`).join(' · ')}</details></td>
         <td>${s.batal ? '' : `<select onchange="hmuUbahTujuan(${s.id},this.value)" style="padding:3px;font-size:12px">${HMU_TOKO.map(([id, n]) => `<option value="${id}"${id === s.tujuan ? ' selected' : ''}>${n}</option>`).join('')}<option value=""${!s.tujuan ? ' selected' : ''}>Belum</option></select>`}</td>
         <td ${th}>${hmuPcs(q)}</td><td ${th}>${rp(up)}${kurang ? '<div style="font-size:11px;color:#b91c1c">ada upah belum diisi</div>' : ''}</td><td ${th}>${s.tujuan ? rp(nt) + `<div style="font-size:10px;color:#888">${hmuEsc(src)}</div>` : '—'}</td><td>${s.batal ? '' : `<button class="btn btn-secondary" style="padding:3px 10px" onclick="hmuBatal('setor',${s.id})">Batalkan</button>`}</td></tr>` }).join('') || '<tr><td colspan="8" style="color:#888">Belum ada setoran.</td></tr>'}</tbody></table></div></div>`
+  if (f._draft && f.produk) document.querySelectorAll('.hmu-f-qty').forEach(i => { const no = hmuNo(i.dataset.u), q = Object.entries(f._draft.items || {}).find(([k]) => hmuNo(k) === no); if (q) i.value = +q[1] || '' })
   hmuHitungForm()
 }
 window.hmuHitungForm = () => { const el = document.getElementById('hmu-f-total'); if (!el) return; const p = _hmuForm.produk; let q = 0, up = 0, kain = 0
@@ -4050,7 +4067,8 @@ window.hmuSimpanSetor = () => { const p = _hmuForm.produk, items = {}; document.
   if (!p || !Object.keys(items).length) return alert('Isi jumlah minimal satu ukuran.')
   const tanggal = document.getElementById('hmu-f-tgl').value; if (!tanggal) return alert('Isi tanggal.')
   const s = { id: hmuIdBaru(), tukangId: +document.getElementById('hmu-f-tukang').value, tanggal, produk: p, items, tujuan: document.getElementById('hmu-f-tujuan').value, catatan: document.getElementById('hmu-f-cat').value.trim(), oleh: currentUserData?.nama || '', at: new Date().toISOString() }
-  _hmu.cfg.setor.push(s); _hmuForm.tanggal = tanggal; hmuSimpanLalu(hmuSetor, () => _hmu.cfg.setor.pop()) }
+  const dariDraft = _hmuForm._draft && _hmuDraft?.setor?.[0] === _hmuForm._draft
+  _hmu.cfg.setor.push(s); _hmuForm.tanggal = tanggal; hmuSimpanLalu(() => { if (dariDraft) { _hmuDraft.setor.shift(); _hmuForm._draft = null; if (!_hmuDraft.setor.length && _hmuDraft.kain.length) { _hmuTab = 'kain'; return renderHMU() } } hmuSetor() }, () => _hmu.cfg.setor.pop()) }
 window.hmuUbahTujuan = (id, v) => { const s = _hmu.cfg.setor.find(x => x.id === id); if (!s) return; const lama = s.tujuan; s.tujuan = v; hmuSimpanLalu(null, () => { s.tujuan = lama; hmuSetor() }) }
 window.hmuBatal = (jenis, id) => { const L = { setor: _hmu.cfg.setor, kain: _hmu.cfg.kainMasuk, bayar: _hmu.cfg.bayar }[jenis], x = L.find(t => t.id === id); if (!x || !confirm('Batalkan catatan ini? (tetap terlihat dicoret)')) return
   x.batal = true; x.batalAt = new Date().toISOString(); hmuSimpanLalu(() => renderHMU(), () => { x.batal = false }) }
@@ -4058,21 +4076,23 @@ window.hmuBatal = (jenis, id) => { const L = { setor: _hmu.cfg.setor, kain: _hmu
 function hmuKainMasuk() {
   const box = document.getElementById('hmu-tab'), T = _hmu.cfg.tukang, th = 'style="text-align:right"', jenisList = [...new Set([...Object.keys(db.hargaKain || {}), ..._hmu.cfg.kainMasuk.map(k => k.jenis)])].filter(Boolean).sort()
   const L = _hmu.cfg.kainMasuk.filter(k => hmuBulanOk(k.tanggal)).sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)) || b.id - a.id)
-  box.innerHTML = `<div class="card" style="padding:14px;margin-bottom:12px"><div style="font-weight:700;margin-bottom:4px">+ Catat kain yang diterima penjahit</div><div style="font-size:12px;color:#666;margin-bottom:8px">Kain disediakan Bapak (bukan potongan upah). Dipakai untuk kontrol: kain diterima dibanding pemakaian standar dari setoran.</div>
+  const dk = _hmuDraft?.kain?.[0]
+  box.innerHTML = hmuDraftBanner('kain', 'hmuKainMasuk') + `<div class="card" style="padding:14px;margin-bottom:12px"><div style="font-weight:700;margin-bottom:4px">+ Catat kain yang diterima penjahit</div><div style="font-size:12px;color:#666;margin-bottom:8px">Kain disediakan Bapak (bukan potongan upah). Dipakai untuk kontrol: kain diterima dibanding pemakaian standar dari setoran.</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
-      <label style="font-size:12px">Penjahit<select id="hmu-k-tukang" style="width:100%;padding:7px">${T.map(t => `<option value="${t.id}">${hmuEsc(t.nama)}</option>`).join('')}</select></label>
-      <label style="font-size:12px">Tanggal<input id="hmu-k-tgl" type="date" value="${today()}" style="width:100%;padding:6px"></label>
-      <label style="font-size:12px">Jenis kain<input id="hmu-k-jenis" list="hmu-k-jl" placeholder="mis. Famatex Merah" style="width:100%;padding:7px"><datalist id="hmu-k-jl">${jenisList.map(j => `<option value="${hmuEsc(j)}">`).join('')}</datalist></label>
-      <label style="font-size:12px">Yard<input id="hmu-k-yard" type="number" min="0" step="0.5" inputmode="decimal" style="width:100%;padding:7px"></label>
-      <label style="font-size:12px">Dari<select id="hmu-k-asal" style="width:100%;padding:7px">${HMU_TOKO.map(([id, n]) => `<option value="${id}">${n}</option>`).join('')}<option value="lain">Lainnya</option></select></label></div>
-    <input id="hmu-k-cat" placeholder="Catatan (opsional)" style="width:100%;padding:7px;margin-top:8px"><button class="btn btn-primary" style="margin-top:10px" onclick="hmuSimpanKain()">💾 Simpan kain masuk</button></div>
+      <label style="font-size:12px">Penjahit<select id="hmu-k-tukang" style="width:100%;padding:7px">${T.map(t => `<option value="${t.id}"${dk && t.nama.toLowerCase() === String(dk.penjahit || '').toLowerCase() ? ' selected' : ''}>${hmuEsc(t.nama)}</option>`).join('')}</select></label>
+      <label style="font-size:12px">Tanggal<input id="hmu-k-tgl" type="date" value="${hmuEsc(dk?.tanggal || today())}"${dk ? ' data-draft="1"' : ''} style="width:100%;padding:6px"></label>
+      <label style="font-size:12px">Jenis kain<input id="hmu-k-jenis" list="hmu-k-jl" placeholder="mis. Famatex Merah" value="${hmuEsc(dk?.jenis || '')}" style="width:100%;padding:7px"><datalist id="hmu-k-jl">${jenisList.map(j => `<option value="${hmuEsc(j)}">`).join('')}</datalist></label>
+      <label style="font-size:12px">Yard<input id="hmu-k-yard" type="number" min="0" step="0.5" inputmode="decimal" value="${dk ? +dk.yard || '' : ''}" style="width:100%;padding:7px"></label>
+      <label style="font-size:12px">Dari<select id="hmu-k-asal" style="width:100%;padding:7px">${HMU_TOKO.map(([id, n]) => `<option value="${id}"${dk ? (dk.asal === id ? ' selected' : '') : (id === 'harmonis_sentral' ? ' selected' : '')}>${n}</option>`).join('')}<option value="lain">Lainnya</option></select></label></div>
+    <input id="hmu-k-cat" placeholder="Catatan (opsional)" value="${hmuEsc(dk?.catatan || '')}" style="width:100%;padding:7px;margin-top:8px"><button class="btn btn-primary" style="margin-top:10px" onclick="hmuSimpanKain()">💾 Simpan kain masuk</button></div>
     ${hmuFilterBar('hmuKainMasuk')}<div class="card" style="padding:12px"><div class="table-wrap"><table style="font-size:13px"><thead><tr><th>Tanggal</th><th>Penjahit</th><th>Jenis</th><th>Dari</th><th ${th}>Yard</th><th></th></tr></thead><tbody>
     ${L.map(k => `<tr style="${k.batal ? 'opacity:.45;text-decoration:line-through' : ''}"><td>${hmuEsc(k.tanggal)}</td><td>${hmuEsc(hmuNamaTukang(k.tukangId))}</td><td>${hmuEsc(k.jenis)}${k.catatan ? `<div style="font-size:11px;color:#888">${hmuEsc(k.catatan)}</div>` : ''}</td><td>${hmuEsc((HMU_TOKO.find(t => t[0] === k.asal) || [, 'Lainnya'])[1])}</td><td ${th}>${hmuYd(k.yard)}</td><td>${k.batal ? '' : `<button class="btn btn-secondary" style="padding:3px 10px" onclick="hmuBatal('kain',${k.id})">Batalkan</button>`}</td></tr>`).join('') || '<tr><td colspan="6" style="color:#888">Belum ada kain masuk.</td></tr>'}</tbody></table></div></div>`
 }
 window.hmuSimpanKain = () => { const yard = +document.getElementById('hmu-k-yard').value || 0, jenis = document.getElementById('hmu-k-jenis').value.trim(), tanggal = document.getElementById('hmu-k-tgl').value
   if (!(yard > 0) || !tanggal) return alert('Isi tanggal dan jumlah yard.')
   _hmu.cfg.kainMasuk.push({ id: hmuIdBaru(), tukangId: +document.getElementById('hmu-k-tukang').value, tanggal, jenis: jenis || '(tanpa jenis)', yard, asal: document.getElementById('hmu-k-asal').value, catatan: document.getElementById('hmu-k-cat').value.trim(), oleh: currentUserData?.nama || '', at: new Date().toISOString() })
-  hmuSimpanLalu(hmuKainMasuk, () => _hmu.cfg.kainMasuk.pop()) }
+  const dariDraft = !!document.getElementById('hmu-k-tgl').dataset.draft
+  hmuSimpanLalu(() => { if (dariDraft && _hmuDraft?.kain?.length) _hmuDraft.kain.shift(); hmuKainMasuk() }, () => _hmu.cfg.kainMasuk.pop()) }
 // ── 📒 Laporan per penjahit HMU ──
 function hmuHitungTukang() {
   const S = hmuSetorBaris(), Sall = hmuSetorBaris(true)
@@ -4136,7 +4156,7 @@ window.hmuIsiRentang = () => { const n = document.getElementById('hmu-u-produk')
   hmuSimpanLalu(hmuUpahTab) }
 window.hmuPresetAsrul = () => { const rencana = []; PRODUK_NAMES.forEach(n => HMU_UPAH_ASRUL.forEach(([cocok, R]) => { if (cocok(n)) rencana.push([n, R]) }))
   if (!confirm(`Isi upah untuk ${rencana.length} produk rok:\n${rencana.map(r => '• ' + r[0]).join('\n')}\n\nUpah yang sudah diisi tidak diubah.`)) return
-  let c = 0; rencana.forEach(([n, R]) => R.forEach(([d, s, h]) => { c += hmuTerapkan(n, d, s, h, false) })); hmuSimpanLalu(() => { hmuUpahTab(); alert(c + ' ukuran terisi.') }) }
+  let c = 0; rencana.forEach(([n, R]) => R.forEach(([d, s, h]) => { c += hmuTerapkan(n, d, s, h, false) })); hmuSimpanLalu(() => { renderHMU(); alert(c + ' ukuran terisi.') }) }
 // ── 🪡 Penjahit HMU & penyetor ke toko ──
 function hmuPenjahit() {
   const box = document.getElementById('hmu-tab')
