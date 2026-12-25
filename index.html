@@ -3762,6 +3762,7 @@ async function switchToko(newToko) {
   if (newToko === 'hmu') { document.getElementById('toko-select').value = currentToko; if (currentUserData?._isOwner) showPage('hmu'); return }
   if (newToko === currentToko) return;
   currentToko = newToko;
+  try { const u = new URL(location.href); u.searchParams.set('toko', newToko); history.replaceState(null, '', u) } catch {}
   terapkanBrandToko(newToko);
   document.getElementById('toko-select').value = newToko;
   showLoading('Ganti toko...');
@@ -3788,10 +3789,13 @@ auth.onAuthStateChanged(async (user) => {
     }
     currentUserData = userData;
     currentToko = userData.toko || 'harmonis_sentral';
+    // Kartu Portal membuka toko tertentu (?toko=...). Admin/Owner boleh semua toko; staf hanya tokonya sendiri.
+    { const minta = new URLSearchParams(location.search).get('toko')
+      if (['harmoni_indonesia', 'harmonis_sentral'].includes(minta) && (userData.role === 'admin' || minta === currentToko)) currentToko = minta }
     terapkanBrandToko(currentToko);
-    if (userData._rawToko && userData._rawToko !== currentToko) {
+    if (userData._rawToko && userData._rawToko !== userData.toko) {   // migrasi nama toko lama → baru (bukan toko pilihan kartu Portal)
       showLoading('Migrasi data toko...');
-      await migrateTokoPath(userData._rawToko, currentToko);
+      await migrateTokoPath(userData._rawToko, userData.toko);
     }
     await loadFromFirestore();
     applyRoleUI(userData); jadwalTerbitHarga();
