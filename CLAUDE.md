@@ -16,6 +16,7 @@ Satu file `index.html` (+ `app-penjahit.html`), Firebase compat, data di project
 - Harga custom penjahit: tombol "📋 Samakan dengan harga penjahit" (`salinHargaCustom`) mengisi isian dari `hargaCustom` penjahit lain di toko aktif (kosong = standar); tersimpan setelah Simpan.
 
 ## Harga penjahit per toko → harga_penjahit/{toko}
+- `lamaJahit` {hari, pcs, produk:{nama:hari}} = `hitungLamaJahit(data toko)`: tanggal order → tanggal setoran (produk+ukuran sama dalam sesi), median tertimbang qty, setoran 12 bln terakhir (0–180 hari). Dipakai Stok Manager sebagai lama kirim supplier PENJAHIT SERAGAM SEKOLAH.
 - `terbitkanHargaPenjahit()` (Admin/Owner, 3 dtk setelah login & setiap saveDB shared/config): {h:{produk:{ukuran:modal}}} = modal Master Produk ditimpa `hargaModalOverride` toko. Hanya ditulis bila berubah. Dibaca Stok Manager (HI) & Analitik outlet mandiri (HS).
 
 ## Uji UI

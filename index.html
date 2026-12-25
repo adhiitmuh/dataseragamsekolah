@@ -3548,14 +3548,33 @@ function saveDB(section) {
 let _terbitHargaT = null
 function jadwalTerbitHarga() { if (currentUserData?.role !== 'admin') return; clearTimeout(_terbitHargaT); _terbitHargaT = setTimeout(() => terbitkanHargaPenjahit().catch(e => console.warn('harga_penjahit', e)), 3000) }
 const _jsonUrut = v => v && typeof v === 'object' && !Array.isArray(v) ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + _jsonUrut(v[k])).join(',') + '}' : JSON.stringify(v)
+// Lama jahit (hari) dari data toko: tanggal ORDER → tanggal SETORAN barang itu (produk + ukuran sama, dalam sesi yang memuat order tsb).
+// Median tertimbang qty, setoran 12 bulan terakhir; juga per produk. Dipakai Stok Manager/Analitik sebagai lama kirim penjahit.
+function hitungLamaJahit(d) {
+  const orders = new Map((d.orders || []).map(o => [o.id, o])), sesi = new Map((d.sesi || []).map(x => [x.id, x]))
+  const batas = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10), hari = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5)
+  const semua = [], perP = {}
+  ;(d.setoran || []).forEach(st => { if (!st.tanggal || st.tanggal < batas) return; const se = sesi.get(st.sesiId); if (!se) return
+    const ord = (se.orderIds || []).map(id => orders.get(id)).filter(o => o && o.tanggal)
+    ;(st.items || []).forEach(it => { if (!(+it.qty > 0)) return
+      const cocok = ord.filter(o => o.produk === it.produk && String(o.ukuran) === String(it.ukuran)), dasar = (cocok.length ? cocok : ord).map(o => o.tanggal).sort()[0] || se.tanggal
+      if (!dasar) return; const h = hari(dasar, st.tanggal); if (!(h >= 0 && h <= 180)) return
+      semua.push([h, +it.qty]); (perP[it.produk] = perP[it.produk] || []).push([h, +it.qty]) }) })
+  const median = L => { if (!L.length) return 0; L = [...L].sort((a, b) => a[0] - b[0]); const tot = L.reduce((t, x) => t + x[1], 0); let c = 0; for (const [h, q] of L) { c += q; if (c >= tot / 2) return h } return L[L.length - 1][0] }
+  if (!semua.length) return null
+  const produk = {}; Object.entries(perP).forEach(([n, L]) => { if (L.reduce((t, x) => t + x[1], 0) >= 10) produk[n] = median(L) })
+  return { hari: median(semua), pcs: semua.reduce((t, x) => t + x[1], 0), produk }
+}
 async function terbitkanHargaPenjahit() {
   for (const tid of ['harmoni_indonesia', 'harmonis_sentral']) {
     const ovr = tid === currentToko ? (db.hargaModalOverride || {}) : (((await firestore.collection('toko').doc(tid).collection('main').doc('config').get()).data() || {}).hargaModalOverride || {})
     const h = {}
     Object.entries(PRODUK_DATA || {}).forEach(([n, p]) => (p.sizes || []).forEach(s => { const m = +(ovr[n]?.[s.size]) || +s.modal || 0; if (m > 0) (h[n] = h[n] || {})[s.size] = m }))
+    const dataToko = tid === currentToko ? db : ((await firestore.collection('toko').doc(tid).collection('main').doc('data').get()).data() || {})
+    const lamaJahit = hitungLamaJahit(dataToko)
     const ref = firestore.collection('harga_penjahit').doc(tid), lama = (await ref.get()).data()
-    if (lama && _jsonUrut(lama.h) === _jsonUrut(h)) continue
-    await ref.set({ h, toko: tid, updatedAt: new Date().toISOString(), updatedBy: currentUserData?.nama || '' })
+    if (lama && _jsonUrut(lama.h) === _jsonUrut(h) && _jsonUrut(lama.lamaJahit || null) === _jsonUrut(lamaJahit)) continue
+    await ref.set({ h, lamaJahit, toko: tid, updatedAt: new Date().toISOString(), updatedBy: currentUserData?.nama || '' })
   }
 }
 
